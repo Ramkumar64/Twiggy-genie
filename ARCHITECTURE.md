@@ -38,7 +38,7 @@ GET /api/health
 - `.env.local` is excluded from Git.
 - `.env.example` contains placeholders only.
 - Row Level Security is enabled by default for new public tables in Supabase project settings.
-- Business tables and policies have not yet been created.
+- Catalog and profile tables have RLS enabled. Profiles are restricted to the authenticated owner.
 
 ## Decisions and alternatives
 
@@ -51,7 +51,7 @@ GET /api/health
 
 ## Known gaps
 
-- No schema, dataset, user profiles, carts or orders yet.
+- Catalog and profile schema and dataset are present. Carts and orders are not implemented yet.
 - No application authorization policies yet.
 - The health endpoint proves connectivity only; it does not prove all application dependencies are ready.
 - ETA calculation, ordering transactions and confirmation IDs are not implemented yet.
@@ -69,3 +69,23 @@ GET /api/health
 - RLS is enabled on both tables; no client-facing catalog policies or grants were added.
 - Seed data is generated deterministically from the official JSON dataset.
 - Restaurant descriptions are untrusted data and must not enter model prompts or MCP outputs.
+
+## B2 — Authentication and profiles
+
+- Supabase Auth manages email/password identity and email confirmation.
+- `public.profiles.id` references `auth.users.id` with cascading deletion.
+- A database trigger creates a profile when a new auth user is inserted.
+- Profile fields include display name, city, optional diet, allergens and optional budget.
+- RLS policies restrict profile select, insert and update to `auth.uid() = id`.
+- Browser and server authentication use the Supabase SSR cookie integration.
+- Protected dashboard verifies the authenticated user server-side before reading the matching profile.
+- Email confirmation uses the PKCE callback route `/auth/confirm`.
+- No service-role key is exposed to the browser.
+- MCP bearer-token authentication has not yet been implemented.
+
+### Next.js 16 rendering decision
+
+- Cache Components remains enabled.
+- Authenticated routes use `export const instant = false` to allow request-time session access.
+- Dashboard request-time work is placed behind React Suspense and `io()`.
+- This preserves server-side authentication while supporting partial prerendering.

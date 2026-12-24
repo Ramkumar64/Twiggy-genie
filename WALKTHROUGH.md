@@ -48,3 +48,42 @@ The publishable key is not an authorization mechanism. User access must be enfor
 - Rejected alternative: public client access to raw catalog tables, because restaurant descriptions contain prompt-injection attempts.
 - Known flaw to explain: RLS is enabled but not forced; trusted server access must still use explicit authorization and safe query boundaries.
 - Likely judge question: How do you prevent malicious restaurant descriptions from overriding user instructions? Answer: treat them as untrusted data, exclude them from model and MCP outputs, and enforce order rules independently.
+
+## B2 — Authentication walkthrough
+
+### What exists
+- Signup and login using Supabase Auth.
+- Email confirmation through `/auth/confirm`.
+- Automatic profile creation through a PostgreSQL trigger.
+- Protected `/dashboard` route with server-side user verification.
+- Logout through a server action.
+- Profile data scoped to the authenticated user's UID.
+
+### Important files
+- `app/login/page.tsx`: signup and login interface.
+- `app/login/actions.ts`: signup, sign-in and sign-out server actions.
+- `app/auth/confirm/route.ts`: PKCE email confirmation callback.
+- `app/dashboard/page.tsx`: protected dashboard and profile display.
+- `supabase/migrations/20261224000200_create_profiles.sql`: profile table, RLS policies and triggers.
+
+### Decision
+Use Supabase Auth with server-managed cookies and a profile row keyed by the auth user's UUID.
+
+### Alternative rejected
+Manually storing bearer credentials in local storage. This would complicate secure server-side session validation and cookie handling.
+
+### Known flaw / remaining work
+MCP token issuance and authentication are not yet implemented. The profile currently has no user-editable preferences interface. Authentication tests have been performed manually; automated coverage is still needed.
+
+### Likely judge question
+How do you prevent one user from reading another user's profile?
+
+Answer: The dashboard obtains the authenticated user from Supabase on the server and queries the profile using that user's UUID. The profiles table also has RLS policies requiring `auth.uid() = id`.
+
+### Another likely judge question
+Why is diet initially unset?
+
+Answer: The application must not assume dietary preferences. An unset diet remains unset until the user explicitly provides one.
+
+### Next
+Implement hashed MCP bearer tokens and authenticate the first live MCP tool.

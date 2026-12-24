@@ -1,6 +1,6 @@
 ﻿# Twiggy Genie — Project Status
 
-## Current milestone: B0 — Foundation
+## Current milestone: B2 — Authentication
 
 - [x] Next.js 16.5.3 application created
 - [x] Supabase project created
@@ -20,7 +20,8 @@
 - [ ] Vercel deployment
 - [ ] Production health check
 - [ ] B1 schema, dataset import and count verification
-- [ ] B2 authentication and MCP token
+- [x] B2 signup, email confirmation, login, profile and session protection
+- [ ] B2 secure MCP token authentication
 - [ ] B3 policy engine and tests
 - [ ] B4 commerce, search, ETA and cart
 - [ ] B5 order lifecycle and atomic confirmation
@@ -31,7 +32,7 @@
 ## Known limitations
 
 - No application schema or dataset has been imported yet.
-- Authentication flows are not implemented yet.
+- Signup, email confirmation, login and protected dashboard are implemented and tested.
 - The health endpoint verifies database connectivity, not application readiness.
 - Deployment and production health are not yet verified.
 
@@ -51,3 +52,15 @@
 - Preserved original restaurant and dish IDs.
 - Restaurant descriptions contain untrusted prompt-injection text; never expose them to the LLM or MCP clients.
 - Next: B2 authentication, profiles and secure MCP authentication.
+
+## B2 — Authentication and profiles (2026-12-24)
+
+- Created profiles table linked one-to-one with Supabase auth.users.
+- Added signup metadata handling and automatic profile creation trigger.
+- Added own-profile select, insert and update RLS policies.
+- Added email confirmation callback using the PKCE authorization code flow.
+- Implemented signup, login and logout server actions.
+- Implemented protected dashboard with server-side user verification.
+- Verified email confirmation, profile creation, login, dashboard refresh, session persistence and logout protection.
+- Next.js 16 Cache Components compatibility: authenticated routes use `instant = false`; dashboard request-time work is isolated behind Suspense and `io()`.
+- Remaining B2 work: secure MCP token generation, hashing, storage and authentication.

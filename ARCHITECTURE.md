@@ -55,3 +55,11 @@ GET /api/health
 - No application authorization policies yet.
 - The health endpoint proves connectivity only; it does not prove all application dependencies are ready.
 - ETA calculation, ordering transactions and confirmation IDs are not implemented yet.
+
+## B0 deployment decision
+
+- Chosen: GitHub main branch connected directly to Vercel.
+- Rejected: deploying from a separate temporary repository.
+- Production health check passed against Supabase PostgreSQL.
+- Remaining limitation: database connectivity does not prove schema, RLS, authentication or ordering readiness.
+

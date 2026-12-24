@@ -34,3 +34,12 @@
 - Authentication flows are not implemented yet.
 - The health endpoint verifies database connectivity, not application readiness.
 - Deployment and production health are not yet verified.
+
+## B0 completion — 24 December 2026
+
+- [x] GitHub repository pushed and connected to Vercel.
+- [x] Production deployment from commit 54467bd is Ready.
+- [x] Project-scoped Supabase URL and publishable key configured.
+- [x] Live production /api/health verified: status ok, database connected.
+- [x] Production deployment verified.
+

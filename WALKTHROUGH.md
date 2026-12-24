@@ -29,3 +29,16 @@ Answer: The local `/api/health` route invokes the PostgreSQL `health_check()` RP
 
 ### Security boundary
 The publishable key is not an authorization mechanism. User access must be enforced through authenticated identity and database RLS policies. Those policies are part of upcoming milestones.
+
+## B0 deployment walkthrough
+
+**Decision:** Use Vercel Git integration with the original Twiggy-genie repository.
+
+**Alternative rejected:** Keeping a separate temporary repository as the deployment source.
+
+**Known flaw:** The health endpoint verifies database connectivity only, not application-level security or functionality.
+
+**Likely judge question:** How do you verify the deployed backend is connected to the database?
+
+**Answer:** The production `/api/health` endpoint invokes the Supabase `health_check()` RPC and returns success only when the expected database response is received.
+

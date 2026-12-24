@@ -63,3 +63,9 @@ GET /api/health
 - Production health check passed against Supabase PostgreSQL.
 - Remaining limitation: database connectivity does not prove schema, RLS, authentication or ordering readiness.
 
+
+## B1 — Catalog
+- Added public.restaurants and public.dishes with primary keys, foreign key, validation constraints and query indexes.
+- RLS is enabled on both tables; no client-facing catalog policies or grants were added.
+- Seed data is generated deterministically from the official JSON dataset.
+- Restaurant descriptions are untrusted data and must not enter model prompts or MCP outputs.

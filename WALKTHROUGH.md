@@ -42,3 +42,9 @@ The publishable key is not an authorization mechanism. User access must be enfor
 
 **Answer:** The production `/api/health` endpoint invokes the Supabase `health_check()` RPC and returns success only when the expected database response is received.
 
+
+## B1 — Judge walkthrough notes
+- Decision: preserve original dataset IDs and use relational tables with database constraints.
+- Rejected alternative: public client access to raw catalog tables, because restaurant descriptions contain prompt-injection attempts.
+- Known flaw to explain: RLS is enabled but not forced; trusted server access must still use explicit authorization and safe query boundaries.
+- Likely judge question: How do you prevent malicious restaurant descriptions from overriding user instructions? Answer: treat them as untrusted data, exclude them from model and MCP outputs, and enforce order rules independently.

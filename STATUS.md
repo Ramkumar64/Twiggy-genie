@@ -43,3 +43,11 @@
 - [x] Live production /api/health verified: status ok, database connected.
 - [x] Production deployment verified.
 
+
+## B1 — Catalog schema and seed (2026-12-24)
+- Created restaurants and dishes tables with constraints, indexes and RLS enabled.
+- Seeded the official dataset: 120 restaurants and 3,000 dishes.
+- Verified: zero orphan dishes and zero duplicate IDs.
+- Preserved original restaurant and dish IDs.
+- Restaurant descriptions contain untrusted prompt-injection text; never expose them to the LLM or MCP clients.
+- Next: B2 authentication, profiles and secure MCP authentication.

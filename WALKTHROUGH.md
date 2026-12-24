@@ -1,0 +1,31 @@
+﻿# Twiggy Genie — Engineering Walkthrough
+
+## B0 foundation
+
+### What exists
+A Next.js App Router application connected to Supabase PostgreSQL through the Supabase Data API.
+
+### Important files
+- `lib/supabase/client.ts`: browser client.
+- `lib/supabase/server.ts`: server client using Next.js cookies.
+- `lib/supabase/proxy.ts`: refreshes Supabase auth claims and cookies.
+- `proxy.ts`: Next.js 16 proxy entry point.
+- `app/api/health/route.ts`: database connectivity endpoint.
+- `.env.example`: safe environment-variable template.
+
+### Decision
+Use separate browser and server clients with cookie-based session handling.
+
+### Alternative rejected
+A single browser-only client would not provide the server-side session handling required for protected application routes.
+
+### Known flaw
+The current health check does not validate authentication, RLS policies, schema readiness or ordering functionality. Those require later milestones.
+
+### Likely judge question
+How do you know the backend is connected?
+
+Answer: The local `/api/health` route invokes the PostgreSQL `health_check()` RPC through the server-side Supabase client and returns `ok / connected` only when the expected response is received.
+
+### Security boundary
+The publishable key is not an authorization mechanism. User access must be enforced through authenticated identity and database RLS policies. Those policies are part of upcoming milestones.

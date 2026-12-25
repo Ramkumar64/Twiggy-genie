@@ -7,6 +7,8 @@ import { io } from "next/cache";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/login/actions";
+import McpAccess from "./mcp-access";
+import { listMcpTokens } from "./token-actions";
 
 async function DashboardContent() {
   await io();
@@ -16,6 +18,8 @@ async function DashboardContent() {
   if (userError || !user) {
     redirect("/login");
   }
+
+  const tokens = await listMcpTokens();
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
@@ -72,6 +76,8 @@ async function DashboardContent() {
           </div>
         )}
 
+        <McpAccess initialTokens={tokens} />
+
         <div className="coming-card">
           <span className="coming-icon">✳</span>
           <div>
@@ -95,3 +101,4 @@ export default function DashboardPage() {
     </Suspense>
   );
 }
+

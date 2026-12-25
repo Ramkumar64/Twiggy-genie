@@ -64,3 +64,17 @@
 - Verified email confirmation, profile creation, login, dashboard refresh, session persistence and logout protection.
 - Next.js 16 Cache Components compatibility: authenticated routes use `instant = false`; dashboard request-time work is isolated behind Suspense and `io()`.
 - Remaining B2 work: secure MCP token generation, hashing, storage and authentication.
+
+## B2 — MCP authentication implementation
+
+- [x] Created MCP token storage with SHA-256 hashes; plaintext tokens are returned only once.
+- [x] Added authenticated token creation with a maximum 90-day expiry.
+- [x] Added user-scoped token listing and revocation.
+- [x] Added token resolution that rejects expired and revoked credentials.
+- [x] Added bearer authentication to the MCP endpoint.
+- [x] Registered the first authenticated MCP tool: `health`.
+- [x] Production build and lint pass locally.
+- [ ] Deploy and verify the live MCP endpoint.
+- [ ] Verify missing, invalid, revoked and expired token rejection.
+- [ ] Verify successful MCP Inspector connection and `health` invocation.
+- [ ] Add rate limiting and automated authentication tests.

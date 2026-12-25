@@ -87,3 +87,29 @@ Answer: The application must not assume dietary preferences. An unset diet remai
 
 ### Next
 Implement hashed MCP bearer tokens and authenticate the first live MCP tool.
+
+## B2 — MCP authentication walkthrough
+
+### Implemented
+- Dashboard token creation, one-time display, copy and revocation.
+- Random bearer credentials with SHA-256 hashes stored in PostgreSQL.
+- Expiry enforcement and last-used timestamps.
+- Authenticated MCP endpoint at `/api/mcp`.
+- Initial `health` tool.
+
+### Decision
+Use opaque bearer tokens rather than exposing Supabase user credentials to external MCP clients.
+
+### Alternative rejected
+Store plaintext API tokens in the database. A database read would expose usable credentials.
+
+### Known flaw / remaining work
+The MCP endpoint has not yet passed live Inspector tests. Rate limiting and automated security tests remain outstanding. External MCP bearer authentication also cannot prove that a human approved an order; ordering will require its own explicit confirmation contract.
+
+### Likely judge question
+How can a leaked database snapshot expose a user's MCP credentials?
+
+Answer: The database stores only SHA-256 hashes of high-entropy random tokens. The original token cannot feasibly be recovered from its hash.
+
+### Next
+Deploy the endpoint and test missing, invalid, valid, revoked and expired credentials.

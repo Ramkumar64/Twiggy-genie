@@ -89,3 +89,15 @@ GET /api/health
 - Authenticated routes use `export const instant = false` to allow request-time session access.
 - Dashboard request-time work is placed behind React Suspense and `io()`.
 - This preserves server-side authentication while supporting partial prerendering.
+
+## B2 — MCP authentication architecture
+
+- MCP credentials use the `tg_live_` prefix and 256 bits of cryptographically secure randomness.
+- Only SHA-256 token hashes are stored in `public.mcp_tokens`.
+- Token creation uses the authenticated Supabase session and a security-definer database function.
+- Listing and revocation are scoped to the authenticated user's UUID.
+- MCP requests are authenticated by hashing the bearer token and resolving it through `resolve_mcp_token`.
+- The resolver checks revocation and expiry and returns the associated user UUID and expiry.
+- The MCP endpoint passes verified authentication context to the MCP handler.
+- The initial `health` tool confirms authenticated transport connectivity without exposing user data.
+- Remaining hardening: rate limiting, automated auth tests and live transport verification.

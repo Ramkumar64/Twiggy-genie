@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { previewOrder, OrderServiceError } from "@/lib/orders/service";
+import { acknowledgeHighValueOrder, OrderServiceError } from "@/lib/orders/service";
 import { enforceUserRateLimit } from "@/lib/security/rate-limit";
 
 export async function POST(request: Request) {
@@ -11,14 +11,14 @@ export async function POST(request: Request) {
   if (rateLimitResponse) return rateLimitResponse;
 
   const body = await request.json().catch(() => null);
-  const parsed = z.object({ acknowledgeHighValue: z.literal(true) }).safeParse(body);
-  if (!parsed.success) return Response.json({ error: "Explicit high-value acknowledgement is required." }, { status: 400 });
+  const parsed = z.object({ acknowledgementId: z.string().uuid() }).safeParse(body);
+  if (!parsed.success) return Response.json({ error: "A valid high-value preview is required." }, { status: 400 });
 
   try {
-    const result = await previewOrder(user.id, { acknowledgeHighValue: true });
-    return Response.json(result);
+    const confirmation = await acknowledgeHighValueOrder(user.id, parsed.data.acknowledgementId);
+    return Response.json({ success: true, confirmation });
   } catch (caught) {
-    const message = caught instanceof OrderServiceError ? caught.message : "Could not prepare high-value confirmation.";
+    const message = caught instanceof OrderServiceError ? caught.message : "Could not acknowledge high-value confirmation.";
     return Response.json({ error: message }, { status: 409 });
   }
 }

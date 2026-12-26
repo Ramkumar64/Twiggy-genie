@@ -146,6 +146,12 @@ export async function searchRestaurantsForUser(
   const profile = await getUserFoodProfile(userId);
   const city = input.city ?? profile.city;
   if (!isSupportedCity(city)) throw new CatalogError("Choose one of the supported cities.", "INVALID_CITY");
+  if (city !== profile.city) {
+    throw new CatalogError(
+      "Restaurant search is limited to your saved city. Change your city in the dashboard before searching another city.",
+      "PROFILE_CITY_MISMATCH",
+    );
+  }
   const limit = input.limit ?? 10;
   if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw new CatalogError("Limit must be between 1 and 20.", "INVALID_LIMIT");
   if (input.maxPrice !== undefined && (!Number.isSafeInteger(input.maxPrice) || input.maxPrice < 0 || input.maxPrice > 100000)) throw new CatalogError("Maximum dish price must be between ₹0 and ₹100,000.", "INVALID_PRICE");

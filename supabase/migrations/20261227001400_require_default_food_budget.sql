@@ -50,6 +50,18 @@ begin
     raise exception 'Invalid food preferences.' using errcode = '22023';
   end if;
 
+  -- Lock the active cart before the profile, matching the order-mutation lock order.
+  select id into v_cart_id
+  from public.carts
+  where user_id = p_user_id and status = 'active'
+  for update;
+
+  if v_cart_id is not null and exists (
+    select 1 from public.cart_items where cart_id = v_cart_id
+  ) then
+    raise exception 'Finish your active cart before changing food preferences.' using errcode = '55000';
+  end if;
+
   select city into v_current_city
   from public.profiles
   where id = p_user_id
@@ -60,17 +72,6 @@ begin
   end if;
 
   if v_current_city is distinct from p_city then
-    select id into v_cart_id
-    from public.carts
-    where user_id = p_user_id and status = 'active'
-    for update;
-
-    if v_cart_id is not null and exists (
-      select 1 from public.cart_items where cart_id = v_cart_id
-    ) then
-      raise exception 'Empty your active cart before changing your city.' using errcode = '55000';
-    end if;
-
     update public.profiles
     set city = p_city,
         diet = p_diet,

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { searchRestaurantsForUser, getMenuForUser } from "@/lib/catalog/queries";
 import { addToCart, previewOrder, OrderServiceError } from "@/lib/orders/service";
 import { CatalogError } from "@/lib/catalog/queries";
+import { enforceUserRateLimit } from "@/lib/security/rate-limit";
 
 const messageSchema = z.object({
   role: z.enum(["user", "assistant"]),
@@ -136,6 +137,9 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return Response.json({ error: "Sign in to use Genie." }, { status: 401 });
+
+  const rateLimitResponse = await enforceUserRateLimit(user.id, 30, 60);
+  if (rateLimitResponse) return rateLimitResponse;
 
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return Response.json({ error: "Genie AI is not configured yet. Add OPENAI_API_KEY to the server environment." }, { status: 503 });

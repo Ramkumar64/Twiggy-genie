@@ -1,11 +1,14 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { previewOrder, OrderServiceError } from "@/lib/orders/service";
+import { enforceUserRateLimit } from "@/lib/security/rate-limit";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return Response.json({ error: "Sign in to acknowledge this order." }, { status: 401 });
+  const rateLimitResponse = await enforceUserRateLimit(user.id, 20, 60);
+  if (rateLimitResponse) return rateLimitResponse;
 
   const body = await request.json().catch(() => null);
   const parsed = z.object({ acknowledgeHighValue: z.literal(true) }).safeParse(body);

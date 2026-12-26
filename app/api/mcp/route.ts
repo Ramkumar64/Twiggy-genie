@@ -1,7 +1,7 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { requireMcpAuth } from "@/lib/mcp/auth";
-import { adminSupabase } from "@/lib/supabase/admin";
+import { enforceUserRateLimit } from "@/lib/security/rate-limit";
 import {
   CatalogError,
   getMenuForUser,
@@ -183,28 +183,8 @@ export async function POST(request: Request): Promise<Response> {
     return new Response("Authenticated user context is missing.", { status: 401 });
   }
 
-  const { data, error } = await adminSupabase.rpc("consume_mcp_rate_limit", {
-    p_user_id: userId,
-    p_limit: 60,
-    p_window_seconds: 60,
-  });
-
-  if (error) {
-    console.error("MCP rate-limit check failed:", { code: error.code, message: error.message });
-    return new Response("MCP service is temporarily unavailable.", { status: 503 });
-  }
-
-  const result = Array.isArray(data) ? data[0] : data;
-  if (!result || typeof result.allowed !== "boolean") {
-    return new Response("MCP rate-limit check returned an invalid result.", { status: 503 });
-  }
-
-  if (!result.allowed) {
-    return new Response("MCP request rate limit exceeded. Retry after the current window.", {
-      status: 429,
-      headers: { "Retry-After": String(result.retry_after_seconds ?? 60) },
-    });
-  }
+  const rateLimitResponse = await enforceUserRateLimit(userId);
+  if (rateLimitResponse) return rateLimitResponse;
 
   return handler.fetch(request, { authInfo: auth });
 }

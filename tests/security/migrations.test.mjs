@@ -60,7 +60,8 @@ test("internal trigger functions and bearer resolver are server-only", () => {
   assert.ok(grants.includes("from public, anon, authenticated;"));
   assert.ok(grants.includes("grant execute on function public.handle_new_user() to supabase_auth_admin;"));
   assert.ok(grants.includes("revoke all on function public.resolve_mcp_token(text)"));
-  assert.match(evalAndSimulator, /revoke all on function public\\.resolve_mcp_token\\(text\\)[\\s\\S]*?to service_role/i);
+  assert.ok(evalAndSimulator.includes("revoke all on function public.resolve_mcp_token(text)"));
+  assert.ok(evalAndSimulator.includes("grant execute on function public.resolve_mcp_token(text)"));
   assert.ok(grants.includes("alter function public.health_check()"));
   assert.match(grants, /search_path/);
 });

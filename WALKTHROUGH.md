@@ -45,7 +45,7 @@ Opaque random MCP tokens are used instead of exposing Supabase credentials to ex
 - Every add/preview/place operation re-runs the order contract.
 - An independent checker reads the cart item rows rather than trusting the contract's boolean result.
 - A cart version changes when items change. Preview creates a short-lived confirmation tied to the cart version, amount, saved profile, cart rules and ETA.
-- The order-confirmation RPC locks confirmation, cart and current profile. It compares saved profile/rule snapshots, then rechecks diet, allergens, budget, ETA and availability before consuming the confirmation and creating the order/order-item snapshots in one transaction.
+- A cart-item trigger rejects writes once the parent cart is no longer active, closing the concurrent add-after-place race. The order-confirmation RPC locks confirmation, cart and current profile. It compares saved profile/rule snapshots, then rechecks diet, allergens, budget, ETA and availability before consuming the confirmation and creating the order/order-item snapshots in one transaction.
 - A second preview with high-value acknowledgement is required above ₹2,000.
 - External MCP callers cannot prove a human approved a purchase; the first-party web app uses a separate Confirm and place order button.
 

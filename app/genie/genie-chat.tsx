@@ -13,6 +13,7 @@ export default function GenieChat() {
   const [streamingText, setStreamingText] = useState("");
   const [pendingConfirmation, setPendingConfirmation] = useState<{
     confirmationId?: string;
+    acknowledgementId?: string;
     requiresHighValueAcknowledgement?: boolean;
     total?: number;
     etaMinutes?: number;
@@ -83,6 +84,7 @@ export default function GenieChat() {
               });
             } else if (result?.requiresHighValueAcknowledgement) {
               setPendingConfirmation({
+                acknowledgementId: result.acknowledgementId ?? undefined,
                 requiresHighValueAcknowledgement: true,
                 total: result.total,
                 etaMinutes: result.etaMinutes,
@@ -113,21 +115,28 @@ export default function GenieChat() {
     setBusy(true);
     setNotice("");
     try {
+      const acknowledgementId = pendingConfirmation?.acknowledgementId;
+      if (!acknowledgementId) {
+        setNotice("This preview is no longer available. Please preview the order again.");
+        return;
+      }
       const response = await fetch("/api/genie/acknowledge-high-value", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ acknowledgeHighValue: true }),
+        body: JSON.stringify({ acknowledgementId }),
       });
       const result = await response.json();
-      if (!response.ok || !result.confirmationId) {
-        setNotice(result.error || result.reasons?.join(" ") || "High-value acknowledgement failed.");
+      const confirmation = result.confirmation;
+      if (!response.ok || !result.success || !confirmation?.confirmationId) {
+        setNotice(result.error || "High-value acknowledgement failed. Preview the order again.");
       } else {
-        setPendingConfirmation({
-          confirmationId: result.confirmationId,
-          total: result.total,
-          etaMinutes: result.etaMinutes,
-          items: result.items,
-        });
+        setPendingConfirmation((current) => current ? {
+          ...current,
+          confirmationId: confirmation.confirmationId,
+          requiresHighValueAcknowledgement: false,
+          total: confirmation.total,
+          etaMinutes: confirmation.etaMinutes,
+        } : null);
         setNotice("Acknowledgement recorded. Review the total and confirm the order separately.");
       }
     } catch {
@@ -219,7 +228,7 @@ export default function GenieChat() {
             {pendingConfirmation.requiresHighValueAcknowledgement ? (
               <>
                 <p>This order is above ₹2,000. Review the cart total before proceeding.</p>
-                <button type="button" onClick={acknowledgeHighValue} disabled={busy}>I explicitly acknowledge this high-value order</button>
+                <button type="button" onClick={acknowledgeHighValue} disabled={busy || !pendingConfirmation.acknowledgementId}>I explicitly acknowledge this high-value order</button>
               </>
             ) : (
               <>

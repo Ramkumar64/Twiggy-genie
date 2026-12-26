@@ -32,7 +32,7 @@ Current working branch: `feat/contract-compliance-and-evals`. These changes are 
 ## Still required before submission
 
 - [ ] Run GitHub Actions on `feat/contract-compliance-and-evals`; fix every lint, test and build failure.
-- [ ] Apply migration `20261227001200_add_eval_tokens_and_order_simulator.sql` to the connected Supabase project and verify resolver/simulator/evaluation-rate-limit grants. Migrations 1–11 are already applied; migration 12 is new on the feature branch.
+- [ ] Apply migration `20261227001300_make_order_lifecycle_deterministic.sql` to the connected Supabase project and verify lifecycle grants. Migrations 1–12 are already applied.
 - [ ] Ensure Vercel Production is publicly reachable by judges. The current production deployment redirects anonymous visitors and `/api/health` to Vercel SSO; the temporary deployment-specific bypass was revoked and did not resolve access.
 - [ ] Add `OPENAI_API_KEY` as a server-only Vercel Production and Preview variable. It was absent when last checked. Never put it in source control or browser code.
 - [ ] Deploy the feature branch to Vercel Preview and verify `/api/health` returns HTTP 200 with database connected.

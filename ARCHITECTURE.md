@@ -95,7 +95,7 @@ The dataset defines ETA as preparation minutes plus travel minutes from restaura
 
 ## Rate limiting
 
-- Authenticated MCP requests pass through an atomic per-user fixed-window limiter (60 requests per 60 seconds); excess requests receive HTTP 429 and Retry-After. A database error fails closed with HTTP 503.
+- Authenticated MCP and first-party Genie requests pass through an atomic per-user fixed-window limiter (60 requests per 60 seconds for MCP/Genie chat; tighter 20-request windows for order confirmation actions). Excess requests receive HTTP 429 and Retry-After. A database error fails closed with HTTP 503.
 
 ## Current limitations
 

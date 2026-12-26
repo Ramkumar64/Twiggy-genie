@@ -16,6 +16,7 @@ export default function GenieChat() {
     requiresHighValueAcknowledgement?: boolean;
     total?: number;
     etaMinutes?: number;
+    items?: Array<{ dishId: string; name: string; quantity: number }>;
   } | null>(null);
   const [notice, setNotice] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -78,6 +79,7 @@ export default function GenieChat() {
                 confirmationId: result.confirmationId,
                 total: result.total,
                 etaMinutes: result.etaMinutes,
+                items: result.items,
               });
             } else if (result?.requiresHighValueAcknowledgement) {
               setPendingConfirmation({
@@ -123,6 +125,7 @@ export default function GenieChat() {
           confirmationId: result.confirmationId,
           total: result.total,
           etaMinutes: result.etaMinutes,
+          items: result.items,
         });
         setNotice("Acknowledgement recorded. Review the total and confirm the order separately.");
       }
@@ -205,6 +208,13 @@ export default function GenieChat() {
             <strong>Order review</strong>
             <p>Total: {pendingConfirmation.total === undefined ? "Check preview" : `₹${pendingConfirmation.total}`}</p>
             {pendingConfirmation.etaMinutes !== undefined && <p>Estimated delivery: {pendingConfirmation.etaMinutes} minutes</p>}
+            {pendingConfirmation.items && (
+              <ul className="genie-order-items">
+                {pendingConfirmation.items.map((item) => (
+                  <li key={item.dishId}>{item.quantity} × {item.name}</li>
+                ))}
+              </ul>
+            )}
             {pendingConfirmation.requiresHighValueAcknowledgement ? (
               <>
                 <p>This order is above ₹2,000. Review the cart total before proceeding.</p>

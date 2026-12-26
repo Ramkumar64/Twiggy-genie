@@ -54,6 +54,7 @@ const handler = createMcpHandler((context) => {
         city: z.enum(["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]).optional(),
         cuisine: z.string().trim().max(60).optional(),
         openOnly: z.boolean().default(true),
+        veg: z.boolean().optional(),
         vegOnly: z.boolean().optional(),
         maxPrice: z.number().int().min(0).max(100000).optional(),
         minRating: z.number().min(0).max(5).optional(),

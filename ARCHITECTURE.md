@@ -74,7 +74,7 @@ Each cart add, preview and final placement checks the whole cart. A second indep
 
 ## Lifecycle simulator
 
-The migration adds `advance_order_status(user_id, order_id)`, which is callable only by the service role and always scopes by owner. On `track_order`, elapsed time since creation deterministically advances the order through PLACED (0 s), ACCEPTED (10 s), PREPARING (25 s), OUT_FOR_DELIVERY (50 s), and DELIVERED (75 s). Cancelled and delivered states are terminal. This is a polling-driven hackathon simulator, not a background worker or real courier integration.
+The migration adds `advance_order_status(user_id, order_id)`, which is callable only by the service role and always scopes by owner. On each `track_order` read, one deterministic state transition occurs: PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. Cancelled and delivered states are terminal. This is a polling-driven hackathon simulator, not a background worker or real courier integration.
 
 ## ETA model
 

@@ -38,11 +38,11 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`, sign up, set a delivery address and map coordinates in the dashboard, then open Genie.
+Open `http://localhost:3000`, sign up, choose your city/diet/allergens/default budget in the dashboard, save a delivery address and map coordinates, then open Genie.
 
 ## Database setup
 
-Create the catalog, profile and MCP-token tables and import the official dataset first. Then apply all thirteen dated commerce migrations in timestamp order, or run `supabase/SETUP_COMMERCE.sql` once in Supabase SQL Editor:
+Create the catalog, profile and MCP-token tables and import the official dataset first. Then apply all fourteen dated commerce migrations in timestamp order, or run `supabase/SETUP_COMMERCE.sql` once in Supabase SQL Editor:
 
 - `20261227000100_create_commerce.sql`
 - `20261227000200_harden_delivery_coordinates.sql`
@@ -57,8 +57,9 @@ Create the catalog, profile and MCP-token tables and import the official dataset
 - `20261227001100_remove_redundant_indexes.sql`
 - `20261227001200_add_eval_tokens_and_order_simulator.sql`
 - `20261227001300_make_order_lifecycle_deterministic.sql`
+- `20261227001400_require_default_food_budget.sql`
 
-The last migration adds the authenticated order-status simulator and bounded evaluation-token provisioning, and moves MCP token resolution to the server-only Supabase service-role client. Never expose the service-role key to MCP clients.
+The lifecycle migration adds the deterministic order-status simulator and bounded evaluation-token provisioning. Migration 014 sets a ₹500 default budget for existing and new profiles and provides an owner-verified, service-role-only preference update RPC. Food preference changes are blocked while the active cart contains items; changing city clears the old delivery address and coordinates. Never expose the service-role key to MCP clients.
 
 ## MCP connection
 
@@ -77,6 +78,8 @@ curl -X POST "https://YOUR_DEPLOYMENT_HOST/api/eval/token" \
 ```
 
 The response is `{"token":"tg_live_..."}`. Send that value as the MCP bearer token. The endpoint creates a fresh isolated user and profile for each request, assigns synthetic city-centre delivery coordinates for ETA tests, stores only a SHA-256 token hash, returns the token once, and applies an IP-keyed rate limit. Do not publish or commit returned tokens.
+
+The endpoint is a bearer-authenticated MCP resource server, not an OAuth authorization server. It does not support Dynamic Client Registration. In MCP Inspector, use a custom `Authorization` header with the issued bearer token instead of automatic OAuth/DCR discovery.
 
 The normal user flow is Dashboard → MCP access → create a labelled token. A normal token is shown once and can be revoked/expired by its owner.
 

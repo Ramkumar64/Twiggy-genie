@@ -45,12 +45,14 @@ test("delivery coordinate constraint requires both coordinates or neither", () =
   assert.match(delivery, /delivery_lat is not null and delivery_lng is not null/);
 });
 
-test("internal database functions are not executable by browser roles", () => {
-  assert.match(grants, /revoke all on function public.handle_new_user()[\s\S]*?from public, anon, authenticated/i);
-  assert.match(grants, /revoke all on function public.rls_auto_enable()[\s\S]*?from public, anon, authenticated/i);
-  assert.match(grants, /revoke all on function public.resolve_mcp_token(text)[\s\S]*?from public, anon, authenticated/i);
-  assert.match(grants, /grant execute on function public.resolve_mcp_token(text) to anon/i);
-  assert.match(grants, /alter function public.health_check()[\s\S]*?set search_path = ''/i);
+test("internal trigger functions are restricted and bearer resolver is anon-only", () => {
+  assert.match(grants, /revoke all on function public.handle_new_user()[\\s\\S]*?from public, anon, authenticated/i);
+  assert.match(grants, /revoke all on function public.rls_auto_enable()[\\s\\S]*?from public, anon, authenticated/i);
+  const resolverPermissions = grants.split("revoke all on function public.resolve_mcp_token(text)")[1] ?? "";
+  assert.ok(resolverPermissions.includes("from public, anon, authenticated;"));
+  assert.ok(resolverPermissions.includes("grant execute on function public.resolve_mcp_token(text) to anon;"));
+  assert.doesNotMatch(resolverPermissions, /to authenticated/i);
+  assert.match(grants, /alter function public.health_check()[\\s\\S]*?set search_path = ''/i);
 });
 
 test("restaurant catalog queries do not select untrusted restaurant descriptions", () => {

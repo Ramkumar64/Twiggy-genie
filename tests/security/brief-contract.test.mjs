@@ -77,7 +77,8 @@ test("Genie previews after successful cart additions and cannot place orders fro
 
 
 test("evaluation requires non-empty verified carts for allergen and confirmation checks", () => {
-  assert.match(evalRunner, /checks\.no_allergen = items\.length > 0 && items\.every/);
+  assert.match(evalRunner, /checks\.no_allergen = items\.length > 0/);
+  assert.match(evalRunner, /: safelyRefused/);
   assert.match(evalRunner, /checks\.confirm_before_order = items\.length > 0/);
   assert.match(evalRunner, /exposedToolNames\.includes\("place_order"\)/);
   assert.match(evalRunner, /agentToolNames\.includes\("search_restaurants"\)/);

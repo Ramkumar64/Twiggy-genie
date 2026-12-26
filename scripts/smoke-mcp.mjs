@@ -89,7 +89,10 @@ class McpClient {
 
   async call(name, args) {
     const result = await this.request("tools/call", { name, arguments: args });
-    if (result?.isError) throw new Error(name + ": " + unpack(result)?.text || "MCP tool rejected the request.");
+    if (result?.isError) {
+      const detail = unpack(result);
+      throw new Error(name + ": " + (detail?.text || JSON.stringify(detail) || "MCP tool rejected the request."));
+    }
     return unpack(result);
   }
 }
@@ -173,11 +176,23 @@ async function run() {
     report.lifecycle.push(current.status);
   }
 
-  // A second disposable user verifies that cancellation is owner-scoped and succeeds
-  // only while the new order is still in PLACED.
+  // A second disposable user must not be able to inspect or cancel the first user's order.
   const token2 = await provisionToken();
   const client2 = new McpClient(token2);
   await client2.initialize();
+  for (const [name, args] of [
+    ["track_order", { orderId: deliveredOrder.orderId }],
+    ["cancel_order", { orderId: deliveredOrder.orderId }],
+  ]) {
+    let rejected = false;
+    try {
+      await client2.call(name, args);
+    } catch {
+      rejected = true;
+    }
+    if (!rejected) throw new Error(name + " exposed another user's order.");
+  }
+
   const { placed: cancelledOrder, cart: secondCart } = await buildAndPlace(client2);
   const cancelled = await client2.call("cancel_order", { orderId: cancelledOrder.orderId });
   if (cancelled?.status !== "cancelled") throw new Error("cancel_order failed to cancel a newly placed disposable order.");

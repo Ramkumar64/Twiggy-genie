@@ -1,5 +1,5 @@
 ﻿import { createHash } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
+import { adminSupabase } from "@/lib/supabase/admin";
 import {
   OAuthError,
   OAuthErrorCode,
@@ -7,21 +7,6 @@ import {
   type AuthInfo,
   type OAuthTokenVerifier,
 } from "@modelcontextprotocol/server";
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-
-if (!supabaseUrl || !supabaseKey) {
-  throw new Error("Supabase environment variables are missing.");
-}
-
-const supabase = createClient(supabaseUrl, supabaseKey, {
-  auth: {
-    autoRefreshToken: false,
-    persistSession: false,
-    detectSessionInUrl: false,
-  },
-});
 
 const verifier: OAuthTokenVerifier = {
   async verifyAccessToken(token: string): Promise<AuthInfo> {
@@ -34,7 +19,7 @@ const verifier: OAuthTokenVerifier = {
 
     const tokenHash = createHash("sha256").update(token).digest("hex");
 
-    const { data, error } = await supabase.rpc("resolve_mcp_token", {
+    const { data, error } = await adminSupabase.rpc("resolve_mcp_token", {
       p_token_hash: tokenHash,
     });
 

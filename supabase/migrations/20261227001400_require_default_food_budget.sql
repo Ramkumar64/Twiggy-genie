@@ -34,6 +34,8 @@ declare
   v_cart_id uuid;
 begin
   if p_user_id is null
+     or p_city is null
+     or p_diet is null
      or p_city not in ('Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune')
      or p_diet not in ('veg', 'jain', 'eggetarian', 'nonveg')
      or p_budget is null or p_budget not between 1 and 100000
@@ -42,7 +44,7 @@ begin
      or exists (
        select 1
        from unnest(p_allergens) a
-       where a not in ('dairy', 'egg', 'gluten', 'peanut', 'shellfish', 'soy', 'tree_nut')
+       where a is null or a not in ('dairy', 'egg', 'gluten', 'peanut', 'shellfish', 'soy', 'tree_nut')
      )
   then
     raise exception 'Invalid food preferences.' using errcode = '22023';
@@ -90,5 +92,5 @@ $$;
 
 revoke all on function public.save_food_preferences(uuid, text, text, text[], integer)
   from public, anon, authenticated;
-grant execute on function public.save_food_preferences(uuid, text, text[], text[], integer)
+grant execute on function public.save_food_preferences(uuid, text, text, text[], integer)
   to service_role;

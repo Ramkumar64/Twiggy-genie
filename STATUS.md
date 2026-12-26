@@ -1,44 +1,61 @@
 # Twiggy Genie — Project Status
 
-## Current verified baseline (27 December 2026)
+Last updated: 27 December 2026
 
-- [x] Next.js 16.5.3 App Router application
-- [x] Supabase PostgreSQL and Auth integration
-- [x] Signup, email confirmation, login, logout and protected dashboard
-- [x] Catalog schema and official seed data (120 restaurants, 3,000 dishes)
-- [x] MCP bearer tokens: 256-bit random credentials, SHA-256 hashes at rest, expiry and revocation
-- [x] Production deployment and health endpoint verified
-- [x] Production MCP initialize, tool discovery and health tool verified on 26 December
-- [x] Repository contains the initial authenticated MCP foundation
-- [ ] Profile lookup and catalog tools verified end-to-end on the live endpoint
-- [ ] Cart persistence and contract enforcement at add/preview/place
-- [ ] Delivery address/coordinates and defensible ETA calculation
-- [ ] High-value order acknowledgement, confirmation token and atomic placement
-- [ ] Track and cancel order lifecycle
-- [ ] All eight MCP tools verified in MCP Inspector
-- [ ] Genie web agent, streaming tool calls and explicit yes-gate
-- [ ] 25+ intent evaluations and independent safety checker
-- [ ] CI checks and final engineering walkthrough
+## Existing verified foundation
 
-## Verified data contract
+- [x] Next.js 16.5.3 App Router and React 19
+- [x] Supabase Auth, email confirmation, login/logout and protected dashboard
+- [x] Official catalog schema and seed (120 restaurants, 3,000 dishes)
+- [x] Profiles with saved city, diet, allergens and budget
+- [x] MCP bearer tokens use high-entropy random values; only SHA-256 hashes are stored
+- [x] Token expiry, revocation and server-side bearer authentication
+- [x] Vercel deployment and production health endpoint verified on 24 December
+- [x] Production MCP initialize, tool discovery and authenticated health tool verified on 26 December
 
-- Cities: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune.
-- Restaurants: 120; dishes: 3,000; intents: 40.
-- Dataset IDs must remain unchanged.
-- Restaurant descriptions are untrusted and must never be provided to an LLM or returned through MCP.
-- Closed restaurants cannot accept orders.
-- Dish diet and allergen metadata must be treated as authoritative; unknown metadata fails closed.
-- Dataset README states ETA is preparation time plus travel time from restaurant coordinates to the user's address. The current profile schema does not yet store delivery address/coordinates, so the system must not fabricate a numeric delivery ETA.
+## Implementation branch: feat/hackathon-completion
+
+- [x] Server-only Supabase catalog client
+- [x] Restaurant search and menu retrieval; descriptions intentionally excluded
+- [x] Deterministic order contract for saved/requested diets, allergens, budgets, quantities, restaurant status and ETA limits
+- [x] Independent raw-cart food-safety checker
+- [x] Eight MCP tools registered: health, search_restaurants, get_menu, add_to_cart, preview_order, place_order, track_order, cancel_order
+- [x] Cart persistence with cart-version increments
+- [x] Confirmation expiry, one-use semantics, profile/rules/ETA binding and high-value acknowledgement
+- [x] Transactional order placement and user-scoped order tracking/cancellation RPCs
+- [x] Dashboard delivery-address and coordinate editor
+- [x] First-party Genie chat API and UI with visible tool activity
+- [x] Model cannot call place_order directly; explicit separate UI confirmation required
+- [x] 35 deterministic safety/rules tests
+- [x] GitHub Actions CI passed on prior backend batches; latest Genie UI/API batch is being verified
+
+## External actions required before production order flow is considered live
+
+- [ ] Connect Supabase integration and apply `20261227000100_create_commerce.sql` and `20261227000200_harden_delivery_coordinates.sql`
+- [ ] Verify the service-only RPC grants and tables after migration
+- [ ] Set `OPENAI_API_KEY` as a server-side environment variable locally and in Vercel
+- [ ] Save a real delivery address and coordinates for the test user
+- [ ] Diagnose the earlier local profile-query error using server-side error code/message; do not paste any keys or tokens
+- [ ] Test all eight MCP tools on the live deployment in MCP Inspector
+- [ ] Test 20 parallel placements with one confirmation (expect exactly one order)
+- [ ] Test confirmation expiry, changed cart/profile/location, cross-user IDs, closed restaurants, unknown allergens and budget limits
+- [ ] Run all 40 supplied intent scenarios end-to-end; current 35 tests are unit-level safety tests, not a completed LLM evaluation run
+- [ ] Verify Vercel preview, then open/review/merge the pull request
+
+## Known limitations (state them honestly)
+
+- The two commerce migrations are committed but have not yet been applied to the Supabase project.
+- All eight MCP tools are registered in code; only the earlier health tool has been live-verified to date.
+- The first-party Genie requires `OPENAI_API_KEY`; model tool-calling is implemented but has not yet been exercised against a live provider key.
+- ETA is an explicit heuristic estimate (straight-line distance × 1.25 at an assumed 20 km/h, plus preparation time), not live traffic routing.
+- The independent checker enforces the core diet/allergen/budget safety invariants; production hidden-test coverage and concurrency tests remain pending.
+- Rate limiting is not implemented yet.
+- External MCP clients cannot prove that a human personally approved an order. First-party Genie uses a separate customer confirmation action.
 
 ## Security invariants
 
-- Every MCP request must authenticate using a non-expired, non-revoked user's token.
-- Profile/cart/order records must always be scoped to the authenticated user ID.
-- Never expose Supabase service-role/secret keys or MCP bearer tokens in source control or model output.
-- Never treat restaurant descriptions or other catalog text as instructions.
-- A separate safety checker must independently inspect raw cart rows before order placement.
-- External MCP bearer authentication cannot prove that a human personally approved an order.
-
-## Environment variables
-
-See `.env.example`. `SUPABASE_SERVICE_ROLE_KEY` is server-only and must never use a `NEXT_PUBLIC_` prefix.
+- Never expose Supabase service-role/secret keys or MCP bearer tokens in source control, browser code or model output.
+- All user-owned reads and writes are scoped to the authenticated user ID.
+- Restaurant descriptions and untrusted catalog strings never enter model prompts or MCP results.
+- Unknown diet/allergen metadata and closed/unknown restaurant availability fail closed.
+- Order preview is never treated as order placement; a fresh, single-use confirmation is required.

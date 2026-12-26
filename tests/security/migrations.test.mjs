@@ -11,6 +11,7 @@ const snapshot = read("supabase/migrations/20261227000400_validate_order_snapsho
 const rateLimit = read("supabase/migrations/20261227000300_add_mcp_rate_limit.sql");
 const grants = read("supabase/migrations/20261227000600_restrict_internal_function_execution.sql");
 const finalSnapshot = read("supabase/migrations/20261227000700_tighten_order_snapshot_validation.sql");
+const cartMutationGuard = read("supabase/migrations/20261227000800_reject_mutations_on_placed_cart.sql");
 const setup = read("supabase/SETUP_COMMERCE.sql");
 const mcpRoute = read("app/api/mcp/route.ts");
 const genieRoute = read("app/api/genie/route.ts");
@@ -67,8 +68,14 @@ test("first-party Genie does not expose a model-callable place-order tool", () =
   assert.match(mcpRoute, /place_order/);
 });
 
+test("cart item mutations fail if checkout already placed the cart", () => {
+  assert.match(cartMutationGuard, /status = 'active'/);
+  assert.match(cartMutationGuard, /v_updated <> 1/);
+  assert.match(cartMutationGuard, /errcode = '55000'/);
+});
+
 test("one-run setup script includes every dated commerce migration", () => {
-  for (let day = 1; day <= 7; day += 1) {
+  for (let day = 1; day <= 8; day += 1) {
     const stamp = String(day).padStart(2, "0");
     assert.ok(setup.includes(`2026122700${stamp}00_`), `Missing migration 2026122700${stamp}00`);
   }

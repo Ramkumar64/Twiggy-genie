@@ -14,6 +14,7 @@ import {
   placeOrder,
   previewOrder,
   trackOrder,
+  viewCart,
 } from "@/lib/orders/service";
 
 const allergens = z.array(z.enum([
@@ -43,17 +44,6 @@ const handler = createMcpHandler((context) => {
   const userId = userIdFromContext(context);
   const server = new McpServer({ name: "twiggy-genie", version: "1.0.0" });
 
-  server.registerTool(
-    "health",
-    {
-      title: "Twiggy Genie Health",
-      description: "Check the authenticated Twiggy Genie MCP connection.",
-      inputSchema: z.object({}),
-    },
-    async () => ({
-      content: [{ type: "text", text: "Twiggy Genie MCP connection is healthy." }],
-    }),
-  );
 
   server.registerTool(
     "search_restaurants",
@@ -64,6 +54,10 @@ const handler = createMcpHandler((context) => {
         city: z.enum(["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]).optional(),
         cuisine: z.string().trim().max(60).optional(),
         openOnly: z.boolean().default(true),
+        vegOnly: z.boolean().optional(),
+        maxPrice: z.number().int().min(0).max(100000).optional(),
+        minRating: z.number().min(0).max(5).optional(),
+        maxEtaMinutes: z.number().int().min(1).max(240).optional(),
         limit: z.number().int().min(1).max(20).default(10),
       }),
     },
@@ -109,6 +103,18 @@ const handler = createMcpHandler((context) => {
     },
   );
 
+  server.registerTool(
+    "view_cart",
+    {
+      title: "View Cart",
+      description: "Read the authenticated user's current cart, line items, total and effective safety rules without changing it.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      try { return { content: [{ type: "text", text: JSON.stringify(await viewCart(userId)) }] }; }
+      catch (error) { return failure(error); }
+    },
+  );
   server.registerTool(
     "preview_order",
     {

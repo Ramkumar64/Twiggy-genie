@@ -1,67 +1,60 @@
-# Twiggy Genie — Project Status
+# Twiggy Genie — Submission Status
 
-Last updated: 27 December 2026
+Last reviewed: 27 December 2026
 
-## Existing verified foundation
+## Repository and verified baseline
 
-- [x] Next.js 16.5.3 App Router and React 19
-- [x] Supabase Auth, email confirmation, login/logout and protected dashboard
-- [x] Official catalog schema and seed (120 restaurants, 3,000 dishes)
-- [x] Profiles with saved city, diet, allergens and budget
-- [x] MCP bearer tokens use high-entropy random values; only SHA-256 hashes are stored
-- [x] Token expiry, revocation and server-side bearer authentication
-- [x] Vercel deployment and production health endpoint verified on 24 December
-- [x] Production MCP initialize, tool discovery and authenticated health tool verified on 26 December
+- [x] GitHub repository is public and was created after the brief unlocked.
+- [x] Main branch contains the completed commerce/auth/confirmation implementation.
+- [x] The merged main-branch commit passed install, lint, 56 automated tests and production build in GitHub Actions.
+- [x] The matching Vercel production deployment reached READY.
+- [x] The existing Supabase catalog contains 120 restaurants and 3,000 dishes.
+- [x] The first eleven commerce/security/concurrency migrations were applied and schema/RLS/function-grant checks were verified.
+- [x] Saved profiles, per-user carts/orders, deterministic order rules and atomic confirmation are implemented.
 
-## Implementation branch: feat/hackathon-completion
+## Contract-compliance branch
 
-- [x] Server-only Supabase catalog client
-- [x] Restaurant search and menu retrieval; descriptions intentionally excluded
-- [x] Deterministic order contract for saved/requested diets, allergens, budgets, quantities, restaurant status and ETA limits
-- [x] Independent raw-cart food-safety checker
-- [x] Eight MCP tools registered: health, search_restaurants, get_menu, add_to_cart, preview_order, place_order, track_order, cancel_order
-- [x] Cart persistence with cart-version increments
-- [x] Removed two provably redundant database indexes after comparing btree prefix coverage
-- [x] Atomic compare-and-swap for cart item writes and rule persistence; concurrent stale writes fail safely
-- [x] Confirmation expiry, one-use semantics, profile/rules/ETA binding and server-side high-value acknowledgement bound to the exact preview snapshot
-- [x] Transactional order placement and user-scoped order tracking/cancellation RPCs
-- [x] Dashboard delivery-address and coordinate editor
-- [x] First-party Genie chat API and UI with visible tool activity
-- [x] Model cannot call place_order directly; explicit separate UI confirmation required
-- [x] 35 deterministic safety/rules tests, 6 official dataset-integrity tests and 15 migration/security/application invariant tests
-- [x] Atomic per-user rate limiting for MCP and first-party Genie APIs (60 requests per minute; fail-closed if its database check is unavailable)
-- [x] Latest branch-head GitHub Actions passed: dependency install, lint, all 56 tests and production build
+Current working branch: `feat/contract-compliance-and-evals`. These changes are **not yet merged or deployed**.
 
-## External actions required before production order flow is considered live
+- [x] Added the required remote endpoint alias `/mcp` (with `/api/mcp` retained).
+- [x] Replaced the non-contract MCP `health` tool with the required `view_cart` tool. The eight required tools are present in the branch.
+- [x] Expanded restaurant discovery filters to cuisine, vegetarian dishes, max dish price, min rating, open status and estimated ETA.
+- [x] Moved MCP bearer resolution from the public publishable client to the server-only Supabase service-role client.
+- [x] Added `POST /api/eval/token` to create a fresh isolated test user, apply the requested profile, save synthetic test coordinates and return a one-time `tg_live_...` MCP bearer token.
+- [x] Added an IP-keyed limiter for evaluation-token provisioning.
+- [x] Added the missing ACCEPTED status and a polling-driven order lifecycle simulator.
+- [x] Added a read-only cart view and a first-party Genie live cart panel.
+- [x] Genie now refreshes the full cart and prepares a preview after a successful cart addition if the model did not already preview it.
+- [x] Added a reproducible runner for the official 40 sample intents. It supports 25–40 intents, uses fresh evaluator users and live Streamable HTTP MCP calls, and writes a detailed JSON report.
+- [x] Evaluation harness does not expose place/cancel/track tools to the model, so it cannot create or cancel customer orders.
+- [x] Updated README, ARCHITECTURE and this status file for the contract changes.
 
-- [x] Connected Supabase integration and applied all eleven commerce/security/concurrency migrations
-- [x] Applied all eleven commerce, delivery, snapshot, indexing, function-grant, cart-race, atomic acknowledgement, safe-cascade and redundant-index cleanup migrations to connected Supabase project
-- [x] Verified commerce tables exist with RLS enabled, no browser grants, and service-role-only order/rate RPCs
-- [x] Verified final order transaction binds profile/rules snapshots and independently rechecks diet/allergens/budget/availability
-- [ ] Set `OPENAI_API_KEY` as a server-side environment variable locally and in Vercel
-- [ ] Save a real delivery address and coordinates for the test user
-- [x] Profile query validation is improved; previous diagnostic error path remains available server-side
-- [ ] Test all eight MCP tools on the live deployment in MCP Inspector
-- [ ] Test 20 parallel placements with one confirmation (expect exactly one order)
-- [ ] Test confirmation expiry, changed cart/profile/location, cross-user IDs, closed restaurants, unknown allergens and budget limits
-- [ ] Run all 40 supplied intent scenarios end-to-end; current 35 tests are unit-level safety tests, not a completed LLM evaluation run
-- [x] Latest branch-head Vercel preview is READY; `/api/health` returns HTTP 200 and database connected
-- [ ] Open/review/merge the pull request after remaining live acceptance tests
+## Still required before submission
 
-## Known limitations (state them honestly)
+- [ ] Run GitHub Actions on `feat/contract-compliance-and-evals`; fix every lint, test and build failure.
+- [ ] Apply migration `20261227001200_add_eval_tokens_and_order_simulator.sql` to the connected Supabase project and verify resolver/simulator/evaluation-rate-limit grants. Migrations 1–11 are already applied; migration 12 is new on the feature branch.
+- [ ] Ensure Vercel Production is publicly reachable by judges. The current production deployment redirects anonymous visitors and `/api/health` to Vercel SSO; the temporary deployment-specific bypass was revoked and did not resolve access.
+- [ ] Add `OPENAI_API_KEY` as a server-only Vercel Production and Preview variable. It was absent when last checked. Never put it in source control or browser code.
+- [ ] Deploy the feature branch to Vercel Preview and verify `/api/health` returns HTTP 200 with database connected.
+- [ ] Verify the official evaluator endpoint returns a token and that the token initializes MCP at `/mcp`.
+- [ ] Verify all eight tools in MCP Inspector with a fresh evaluator token.
+- [ ] Run at least 25, preferably all 40, official intents end-to-end and preserve the generated `reports/eval-results.json`. Do not claim a success rate before the runner completes.
+- [ ] Check high-value, stale/expired/used confirmation, changed cart/profile/location, cross-user ID, closed restaurant, allergen and budget rejection scenarios against the live environment.
+- [ ] Test 20 simultaneous placement requests using one valid confirmation in an isolated test user; exactly one should succeed. Do not use a normal customer account.
+- [ ] Review and merge only after branch CI and migration/deployment verification pass.
 
-- All eleven commerce migrations are applied to Supabase and schema/grant checks pass.
-- All eight MCP tools are registered in code; only the earlier health tool has been live-verified to date.
-- The first-party Genie requires `OPENAI_API_KEY`; model tool-calling is implemented but has not yet been exercised against a live provider key.
-- ETA is an explicit heuristic estimate (straight-line distance × 1.25 at an assumed 20 km/h, plus preparation time), not live traffic routing.
-- The independent checker enforces the core diet/allergen/budget safety invariants; production hidden-test coverage and concurrency tests remain pending.
-- Rate limiting and version-checked cart mutations are database-backed; the latest branch deployment still needs live MCP/Genie acceptance tests.
-- External MCP clients cannot prove that a human personally approved an order. First-party Genie uses a separate customer confirmation action.
+## Honest limitations
+
+- ETA is a heuristic: straight-line distance × 1.25 at an assumed 20 km/h, plus preparation time. It is not live traffic routing.
+- The order simulator advances when `track_order` is called; it is a deterministic demo simulator, not an asynchronous courier integration.
+- External MCP bearer authentication cannot establish cryptographic proof of a human's purchase consent. First-party Genie uses a distinct final confirmation button.
+- The end-to-end evaluator and new branch have not yet been verified on the live deployed branch. No evaluation score or hidden-test result is claimed here.
+- Supabase Auth leaked-password protection was previously found disabled; enable it in the Auth password security settings.
 
 ## Security invariants
 
-- Never expose Supabase service-role/secret keys or MCP bearer tokens in source control, browser code or model output.
-- All user-owned reads and writes are scoped to the authenticated user ID.
-- Restaurant descriptions and untrusted catalog strings never enter model prompts or MCP results.
+- Never expose the Supabase service-role key, OpenAI API key or MCP bearer tokens in source control, browser code or model output.
+- All user-owned data access is scoped to the authenticated user UUID.
+- Restaurant descriptions and untrusted descriptive text never enter model prompts or MCP results.
 - Unknown diet/allergen metadata and closed/unknown restaurant availability fail closed.
-- Order preview is never treated as order placement; a fresh, single-use confirmation is required.
+- A preview is not an order: final placement requires a fresh, single-use confirmation bound to the reviewed state.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkOrder, independentlyCheckCart } from "../lib/orders/rules.ts";
+import { checkOrder, independentlyCheckCart } from "../../lib/orders/rules.ts";
 
 const user = { diet: "veg", allergens: ["peanut"], budget: 500 };
 const safeDish = { id: "D0001", veg_type: "veg", jain_friendly: true, allergens: [], price: 200 };

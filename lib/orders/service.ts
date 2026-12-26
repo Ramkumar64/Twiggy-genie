@@ -238,6 +238,18 @@ function toContractRows(rows: CartRow[]): OrderCartItem[] {
   }));
 }
 
+function profileSnapshot(profile: FoodProfile) {
+  return {
+    city: profile.city,
+    diet: profile.diet,
+    allergens: profile.allergens,
+    budget: profile.budget,
+    delivery_address: profile.delivery_address,
+    delivery_lat: profile.delivery_lat,
+    delivery_lng: profile.delivery_lng,
+  };
+}
+
 function rulesFingerprint(rules: CartRuleState, profile: FoodProfile): string {
   const stable = {
     cartRules: {
@@ -407,6 +419,8 @@ export async function previewOrder(
     cart_version: cart.version,
     total: check.total,
     rules_hash: rulesFingerprint(rules, profile),
+    rules_snapshot: rules,
+    profile_snapshot: profileSnapshot(profile),
     eta_minutes: etaMinutes,
     high_value_acknowledged: request.acknowledgeHighValue === true,
     expires_at: expiresAt,

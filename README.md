@@ -101,6 +101,16 @@ An external MCP bearer token identifies a user but cannot cryptographically prov
 
 ETA is preparation minutes plus heuristic travel minutes. Travel distance is approximated as straight-line distance × 1.25, divided by an assumed 20 km/h, rounded up. It is **not live traffic routing**. Search ETA and cart ETA use the same assumptions.
 
+## Live MCP acceptance smoke test
+
+After deploying a branch and applying all migrations, run:
+
+```bash
+TWIGGY_BASE_URL=https://YOUR_DEPLOYMENT_HOST npm run smoke:mcp
+```
+
+This smoke test provisions two disposable users through the official evaluator endpoint and verifies MCP initialization/tool discovery, all eight required tools, the complete deterministic status lifecycle, and cancellation of a newly placed order. It creates only synthetic database orders for those disposable users; no restaurant, courier or payment provider is contacted. Keep the resulting run output with your submission evidence and never publish the temporary bearer tokens.
+
 ## Tests and end-to-end evaluation
 
 Run the local deterministic tests and build:

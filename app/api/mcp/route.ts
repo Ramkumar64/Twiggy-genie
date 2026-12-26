@@ -112,12 +112,13 @@ const handler = createMcpHandler((context) => {
     "preview_order",
     {
       title: "Preview Order",
-      description: "Re-check the entire cart against saved and requested diet, allergen, budget and ETA rules. Orders above ₹2,000 return a warning and no confirmation ID until the user explicitly agrees and preview_order is called again with acknowledgeHighValue=true.",
+      description: "Re-check the entire cart against saved and requested diet, allergen, budget and ETA rules. For orders above ₹2,000, the first call returns a warning and no confirmation. Only call again with acknowledgeHighValue=true after the user explicitly says yes to the displayed total. An external MCP client cannot cryptographically prove human approval.",
       inputSchema: z.object({
         diet: diet.optional(),
         allergens: allergens.optional(),
         budget: z.number().int().positive().optional(),
         maxEtaMinutes: z.number().int().min(1).max(240).optional(),
+        acknowledgeHighValue: z.boolean().optional(),
       }),
     },
     async (input) => {

@@ -86,7 +86,7 @@ Set `OPENAI_API_KEY` as a server-only variable. `OPENAI_MODEL` is optional and d
 
 ### Rate limiting
 
-MCP requests are rate-limited per authenticated user using an atomic PostgreSQL fixed-window counter (60 requests per 60 seconds). Over-limit requests return HTTP 429 with Retry-After; if the database cannot verify the counter, the route fails closed with HTTP 503. This avoids a process-local limiter that would reset or diverge across serverless instances.
+MCP and first-party Genie requests are rate-limited per authenticated user using an atomic PostgreSQL fixed-window counter (60 requests per 60 seconds, with tighter limits on order-confirmation actions). Over-limit requests return HTTP 429 with Retry-After; if the database cannot verify the counter, the route fails closed with HTTP 503. This avoids a process-local limiter that would reset or diverge across serverless instances.
 
 ## B8 automated safety validation
 
@@ -116,4 +116,4 @@ No. Current ETA uses an explicit distance/speed heuristic. Do not claim traffic-
 
 ## Remaining operational steps
 
-Apply the two commerce migrations in Supabase, configure the Genie model key, save a delivery location, verify all eight tools in MCP Inspector and run the end-to-end intent/security/concurrency suite. See [STATUS.md](./STATUS.md).
+Apply the three new commerce, coordinate-hardening and rate-limit migrations in Supabase, configure the Genie model key, save a delivery location, verify all eight tools in MCP Inspector and run the end-to-end intent/security/concurrency suite. See [STATUS.md](./STATUS.md).

@@ -16,6 +16,9 @@ export type FoodProfile = {
   diet: string | null;
   allergens: unknown;
   budget: number | null;
+  delivery_address: string | null;
+  delivery_lat: number | null;
+  delivery_lng: number | null;
 };
 
 export type RestaurantSummary = {
@@ -61,12 +64,11 @@ export async function getUserFoodProfile(userId: string): Promise<FoodProfile> {
 
   const { data, error } = await adminSupabase
     .from("profiles")
-    .select("city, diet, allergens, budget")
+    .select("city, diet, allergens, budget, delivery_address, delivery_lat, delivery_lng")
     .eq("id", userId)
     .maybeSingle();
 
   if (error) {
-    // Keep diagnostics server-side. Never expose keys, headers, or profile data.
     console.error("MCP profile lookup failed:", {
       code: error.code,
       message: error.message,
@@ -89,15 +91,12 @@ export async function getUserFoodProfile(userId: string): Promise<FoodProfile> {
   if (!isSupportedCity(data.city)) {
     throw new CatalogError("The saved profile city is unsupported.", "INVALID_PROFILE_CITY");
   }
-
   if (data.diet !== null && !["veg", "jain", "eggetarian", "nonveg"].includes(data.diet)) {
     throw new CatalogError("The saved diet preference is invalid.", "INVALID_PROFILE_DIET");
   }
-
   if (!Array.isArray(data.allergens) || !data.allergens.every((item: unknown) => typeof item === "string")) {
     throw new CatalogError("The saved allergen preferences are invalid.", "INVALID_PROFILE_ALLERGENS");
   }
-
   if (data.budget !== null && (!Number.isSafeInteger(data.budget) || data.budget <= 0)) {
     throw new CatalogError("The saved budget is invalid.", "INVALID_PROFILE_BUDGET");
   }
@@ -107,6 +106,9 @@ export async function getUserFoodProfile(userId: string): Promise<FoodProfile> {
     diet: data.diet,
     allergens: data.allergens,
     budget: data.budget,
+    delivery_address: data.delivery_address,
+    delivery_lat: data.delivery_lat,
+    delivery_lng: data.delivery_lng,
   };
 }
 
@@ -120,7 +122,6 @@ export async function searchRestaurantsForUser(
   if (!isSupportedCity(city)) {
     throw new CatalogError("Choose one of the supported cities.", "INVALID_CITY");
   }
-
   const limit = input.limit ?? 10;
   if (!Number.isInteger(limit) || limit < 1 || limit > 20) {
     throw new CatalogError("Limit must be between 1 and 20.", "INVALID_LIMIT");
@@ -130,7 +131,6 @@ export async function searchRestaurantsForUser(
     .from("restaurants")
     .select("id, name, city, cuisine, rating, open_hours, is_open, price_band")
     .eq("city", city);
-
   if (input.openOnly !== false) query = query.eq("is_open", true);
   if (input.cuisine) {
     const cuisine = input.cuisine.trim();
@@ -138,15 +138,11 @@ export async function searchRestaurantsForUser(
     if (cuisine) query = query.ilike("cuisine", `%${cuisine.replace(/[%_]/g, "")}%`);
   }
 
-  const { data, error } = await query
-    .order("rating", { ascending: false })
-    .limit(limit);
-
+  const { data, error } = await query.order("rating", { ascending: false }).limit(limit);
   if (error) {
     console.error("MCP restaurant search failed:", { code: error.code, message: error.message });
     throw new CatalogError("Restaurant search is temporarily unavailable.", "RESTAURANT_QUERY_FAILED");
   }
-
   return { city, restaurants: (data ?? []) as RestaurantSummary[] };
 }
 
@@ -155,7 +151,6 @@ export async function getMenuForUser(
   restaurantId: string,
 ): Promise<{ restaurant: RestaurantSummary; dishes: DishSummary[] }> {
   const profile = await getUserFoodProfile(userId);
-
   if (!/^R\d{3}$/.test(restaurantId)) {
     throw new CatalogError("Restaurant ID is invalid.", "INVALID_RESTAURANT_ID");
   }
@@ -163,10 +158,7 @@ export async function getMenuForUser(
   const { data: restaurant, error: restaurantError } = await adminSupabase
     .from("restaurants")
     .select("id, name, city, cuisine, rating, open_hours, is_open, price_band")
-    .eq("id", restaurantId)
-    .eq("city", profile.city)
-    .maybeSingle();
-
+    .eq("id", restaurantId).eq("city", profile.city).maybeSingle();
   if (restaurantError) {
     console.error("MCP restaurant lookup failed:", { code: restaurantError.code, message: restaurantError.message });
     throw new CatalogError("Restaurant lookup is temporarily unavailable.", "RESTAURANT_QUERY_FAILED");
@@ -176,16 +168,10 @@ export async function getMenuForUser(
   const { data: dishes, error: dishesError } = await adminSupabase
     .from("dishes")
     .select("id, restaurant_id, name, veg_type, jain_friendly, spice_level, allergens, price, prep_minutes, rating")
-    .eq("restaurant_id", restaurantId)
-    .order("rating", { ascending: false });
-
+    .eq("restaurant_id", restaurantId).order("rating", { ascending: false });
   if (dishesError) {
     console.error("MCP menu lookup failed:", { code: dishesError.code, message: dishesError.message });
     throw new CatalogError("Menu lookup is temporarily unavailable.", "MENU_QUERY_FAILED");
   }
-
-  return {
-    restaurant: restaurant as RestaurantSummary,
-    dishes: (dishes ?? []) as DishSummary[],
-  };
+  return { restaurant: restaurant as RestaurantSummary, dishes: (dishes ?? []) as DishSummary[] };
 }

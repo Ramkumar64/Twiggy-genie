@@ -42,7 +42,7 @@ Open `http://localhost:3000`, sign up, set a delivery address and map coordinate
 
 ## Database setup
 
-Create the catalog, profile and MCP-token tables and import the official dataset first. Then apply all twelve dated commerce migrations in timestamp order, or run `supabase/SETUP_COMMERCE.sql` once in Supabase SQL Editor:
+Create the catalog, profile and MCP-token tables and import the official dataset first. Then apply all thirteen dated commerce migrations in timestamp order, or run `supabase/SETUP_COMMERCE.sql` once in Supabase SQL Editor:
 
 - `20261227000100_create_commerce.sql`
 - `20261227000200_harden_delivery_coordinates.sql`
@@ -56,6 +56,7 @@ Create the catalog, profile and MCP-token tables and import the official dataset
 - `20261227001000_allow_safe_cart_cascade_and_lock_profile.sql`
 - `20261227001100_remove_redundant_indexes.sql`
 - `20261227001200_add_eval_tokens_and_order_simulator.sql`
+- `20261227001300_make_order_lifecycle_deterministic.sql`
 
 The last migration adds the authenticated order-status simulator and bounded evaluation-token provisioning, and moves MCP token resolution to the server-only Supabase service-role client. Never expose the service-role key to MCP clients.
 
@@ -94,7 +95,7 @@ An external MCP bearer token identifies a user but cannot cryptographically prov
 
 ## Order lifecycle simulator
 
-`track_order` advances the authenticated user's order based on elapsed time since placement: PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. The simulator advances on tracking reads; it is a deterministic demo simulator, not a background delivery integration. Cancellation is permitted only while the order remains PLACED.
+`track_order` advances the authenticated user's order by one deterministic step on each tracking read: PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. No wall-clock sleeps are required; it is a deterministic demo simulator, not a background delivery integration. Cancellation is permitted only while the order remains PLACED.
 
 ## ETA
 

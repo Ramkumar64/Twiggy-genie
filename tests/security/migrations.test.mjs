@@ -12,6 +12,11 @@ const rateLimit = read("supabase/migrations/20261227000300_add_mcp_rate_limit.sq
 const grants = read("supabase/migrations/20261227000600_restrict_internal_function_execution.sql");
 const finalSnapshot = read("supabase/migrations/20261227000700_tighten_order_snapshot_validation.sql");
 const cartMutationGuard = read("supabase/migrations/20261227000800_reject_mutations_on_placed_cart.sql");
+const atomicCart = read("supabase/migrations/20261227000900_atomic_cart_and_high_value_ack.sql");
+const orderService = read("lib/orders/service.ts");
+const genieAckRoute = read("app/api/genie/acknowledge-high-value/route.ts");
+const genieClient = read("app/genie/genie-chat.tsx");
+const profileActions = read("app/dashboard/profile-actions.ts");
 const setup = read("supabase/SETUP_COMMERCE.sql");
 const mcpRoute = read("app/api/mcp/route.ts");
 const genieRoute = read("app/api/genie/route.ts");
@@ -78,8 +83,34 @@ test("cart item mutations fail if checkout already placed the cart", () => {
   assert.match(cartMutationGuard, /errcode = '55000'/);
 });
 
+test("cart mutations and rule updates are atomic and version-checked", () => {
+  assert.match(atomicCart, /public\.upsert_cart_item_with_rules/);
+  assert.match(atomicCart, /public\.save_cart_rules/);
+  assert.match(atomicCart, /for update/);
+  assert.match(atomicCart, /v_cart\.version <> p_expected_version/);
+  assert.match(atomicCart, /using errcode = '40001'/);
+  assert.match(orderService, /rpc\("upsert_cart_item_with_rules"/);
+  assert.match(orderService, /rpc\("save_cart_rules"/);
+  assert.doesNotMatch(orderService, /from\("cart_items"\)\.upsert/);
+});
+
+test("high-value acknowledgement is bound to preview snapshots and cart state", () => {
+  assert.match(atomicCart, /public\.acknowledge_high_value_confirmation/);
+  assert.match(atomicCart, /rules_snapshot is distinct from v_cart\.rules/);
+  assert.match(atomicCart, /profile_snapshot is distinct from jsonb_build_object/);
+  assert.match(atomicCart, /v_total <= 2000/);
+  assert.match(genieAckRoute, /acknowledgeHighValueOrder/);
+  assert.match(genieClient, /acknowledgementId/);
+  assert.match(orderService, /acknowledge_high_value_confirmation/);
+});
+
+test("profile coordinate action rejects blank coordinates instead of treating them as zero", () => {
+  assert.match(profileActions, /!rawLat\.trim\(\)/);
+  assert.match(profileActions, /!rawLng\.trim\(\)/);
+});
+
 test("one-run setup script includes every dated commerce migration", () => {
-  for (let day = 1; day <= 8; day += 1) {
+  for (let day = 1; day <= 9; day += 1) {
     const stamp = String(day).padStart(2, "0");
     assert.ok(setup.includes(`2026122700${stamp}00_`), `Missing migration 2026122700${stamp}00`);
   }

@@ -110,3 +110,10 @@ revoke all on function public.consume_eval_token_rate_limit(text, integer, integ
   from public, anon, authenticated;
 grant execute on function public.consume_eval_token_rate_limit(text, integer, integer)
   to service_role;
+
+-- Token verification now runs through the server-only Supabase service-role client.
+-- Remove direct public/anon/authenticated access to the SECURITY DEFINER resolver.
+revoke all on function public.resolve_mcp_token(text)
+  from public, anon, authenticated;
+grant execute on function public.resolve_mcp_token(text)
+  to service_role;

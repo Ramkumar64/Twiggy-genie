@@ -1,6 +1,6 @@
 -- Twiggy Genie: commerce, delivery and security setup.
 -- Apply after the existing catalog/profile/MCP-token migrations and catalog seed.
--- Run once in Supabase SQL Editor, or apply the ten dated migrations using
+-- Run once in Supabase SQL Editor, or apply the eleven dated migrations using
 -- the Supabase CLI. All changes run as a single transaction in this script.
 
 begin;
@@ -1381,6 +1381,14 @@ revoke all on function public.upsert_cart_item_with_rules(uuid, uuid, bigint, te
   from public, anon, authenticated;
 grant execute on function public.upsert_cart_item_with_rules(uuid, uuid, bigint, text, integer, jsonb)
   to service_role;
+
+
+-- ===== supabase/migrations/20261227001100_remove_redundant_indexes.sql =====
+
+-- Remove indexes that duplicate the left prefix of an existing btree index.
+-- cart_items_pkey covers cart_id lookups; restaurants_open_city_idx covers city-only lookups.
+drop index if exists public.cart_items_cart_idx;
+drop index if exists public.restaurants_city_idx;
 
 
 commit;

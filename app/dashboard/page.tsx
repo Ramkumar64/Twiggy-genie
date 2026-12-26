@@ -1,5 +1,4 @@
-﻿export const instant = false;
-
+export const instant = false;
 
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -8,6 +7,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/login/actions";
 import McpAccess from "./mcp-access";
+import DeliveryLocation from "./delivery-location";
 import { listMcpTokens } from "./token-actions";
 
 async function DashboardContent() {
@@ -15,15 +15,12 @@ async function DashboardContent() {
   const supabase = await createClient();
   const { data: { user }, error: userError } = await supabase.auth.getUser();
 
-  if (userError || !user) {
-    redirect("/login");
-  }
+  if (userError || !user) redirect("/login");
 
   const tokens = await listMcpTokens();
-
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("display_name, city, diet, allergens, budget")
+    .select("display_name, city, diet, allergens, budget, delivery_address, delivery_lat, delivery_lng")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -43,37 +40,32 @@ async function DashboardContent() {
         <span className="eyebrow">YOUR PERSONAL FOOD SPACE</span>
         <h1>Hello, {profile?.display_name || "there"}!</h1>
         <p className="dashboard-intro">
-          Your Twiggy Genie account is active. Your food journey starts here.
+          Your Twiggy Genie account is active. Set your food preferences and delivery location to get started.
         </p>
 
         {profileError ? (
           <p className="notice error">We couldn't load your profile. Please refresh.</p>
         ) : !profile ? (
-          <p className="notice error">
-            Your profile hasn't been created yet. Please contact support.
-          </p>
+          <p className="notice error">Your profile hasn't been created yet. Please contact support.</p>
         ) : (
-          <div className="profile-card">
-            <h2>Your profile</h2>
-            <div className="profile-row">
-              <span>City</span><strong>{profile.city}</strong>
+          <>
+            <div className="profile-card">
+              <h2>Your profile</h2>
+              <div className="profile-row"><span>City</span><strong>{profile.city}</strong></div>
+              <div className="profile-row"><span>Diet preference</span><strong>{profile.diet ?? "Not selected yet"}</strong></div>
+              <div className="profile-row">
+                <span>Allergens</span>
+                <strong>{profile.allergens.length ? profile.allergens.join(", ") : "None saved yet"}</strong>
+              </div>
+              <div className="profile-row"><span>Default budget</span><strong>{profile.budget ? `₹${profile.budget}` : "Not set"}</strong></div>
+              <p className="profile-footnote">Saved dietary preferences are enforced by the deterministic order contract.</p>
             </div>
-            <div className="profile-row">
-              <span>Diet preference</span>
-              <strong>{profile.diet ?? "Not selected yet"}</strong>
-            </div>
-            <div className="profile-row">
-              <span>Allergens</span>
-              <strong>{profile.allergens.length ? profile.allergens.join(", ") : "None saved yet"}</strong>
-            </div>
-            <div className="profile-row">
-              <span>Default budget</span>
-              <strong>{profile.budget ? `₹${profile.budget}` : "Not set"}</strong>
-            </div>
-            <p className="profile-footnote">
-              Your saved preferences will be used by the food-safety engine.
-            </p>
-          </div>
+            <DeliveryLocation
+              initialAddress={profile.delivery_address}
+              initialLat={profile.delivery_lat}
+              initialLng={profile.delivery_lng}
+            />
+          </>
         )}
 
         <McpAccess initialTokens={tokens} />
@@ -81,18 +73,17 @@ async function DashboardContent() {
         <div className="coming-card">
           <span className="coming-icon">✳</span>
           <div>
-            <h2>Your Genie is getting ready</h2>
-            <p>Restaurant discovery, menus and your live food cart are coming next.</p>
+            <h2>Your Genie is ready</h2>
+            <p>Discover restaurants, build a cart, and preview food-safe orders in a guided chat.</p>
+            <Link href="/genie" className="signout-button" style={{ display: "inline-flex", alignItems: "center", marginTop: 12, minHeight: 40 }}>
+              Open Genie
+            </Link>
           </div>
         </div>
       </section>
     </main>
   );
 }
-
-
-
-
 
 export default function DashboardPage() {
   return (
@@ -101,4 +92,3 @@ export default function DashboardPage() {
     </Suspense>
   );
 }
-

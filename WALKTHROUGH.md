@@ -1,128 +1,119 @@
-﻿# Twiggy Genie — Engineering Walkthrough
+# Twiggy Genie — Engineering Walkthrough
 
-## B0 foundation
+## Product thesis
 
-### What exists
-A Next.js App Router application connected to Supabase PostgreSQL through the Supabase Data API.
+**The LLM interprets; deterministic code decides.** Twiggy Genie accepts natural-language food requests through MCP or its own web agent, but model output never overrides user constraints or database policy.
 
-### Important files
-- `lib/supabase/client.ts`: browser client.
-- `lib/supabase/server.ts`: server client using Next.js cookies.
-- `lib/supabase/proxy.ts`: refreshes Supabase auth claims and cookies.
-- `proxy.ts`: Next.js 16 proxy entry point.
-- `app/api/health/route.ts`: database connectivity endpoint.
-- `.env.example`: safe environment-variable template.
-
-### Decision
-Use separate browser and server clients with cookie-based session handling.
-
-### Alternative rejected
-A single browser-only client would not provide the server-side session handling required for protected application routes.
-
-### Known flaw
-The current health check does not validate authentication, RLS policies, schema readiness or ordering functionality. Those require later milestones.
-
-### Likely judge question
-How do you know the backend is connected?
-
-Answer: The local `/api/health` route invokes the PostgreSQL `health_check()` RPC through the server-side Supabase client and returns `ok / connected` only when the expected response is received.
-
-### Security boundary
-The publishable key is not an authorization mechanism. User access must be enforced through authenticated identity and database RLS policies. Those policies are part of upcoming milestones.
-
-## B0 deployment walkthrough
-
-**Decision:** Use Vercel Git integration with the original Twiggy-genie repository.
-
-**Alternative rejected:** Keeping a separate temporary repository as the deployment source.
-
-**Known flaw:** The health endpoint verifies database connectivity only, not application-level security or functionality.
-
-**Likely judge question:** How do you verify the deployed backend is connected to the database?
-
-**Answer:** The production `/api/health` endpoint invokes the Supabase `health_check()` RPC and returns success only when the expected database response is received.
-
-
-## B1 — Judge walkthrough notes
-- Decision: preserve original dataset IDs and use relational tables with database constraints.
-- Rejected alternative: public client access to raw catalog tables, because restaurant descriptions contain prompt-injection attempts.
-- Known flaw to explain: RLS is enabled but not forced; trusted server access must still use explicit authorization and safe query boundaries.
-- Likely judge question: How do you prevent malicious restaurant descriptions from overriding user instructions? Answer: treat them as untrusted data, exclude them from model and MCP outputs, and enforce order rules independently.
-
-## B2 — Authentication walkthrough
+## B0–B2 foundation
 
 ### What exists
-- Signup and login using Supabase Auth.
-- Email confirmation through `/auth/confirm`.
-- Automatic profile creation through a PostgreSQL trigger.
-- Protected `/dashboard` route with server-side user verification.
-- Logout through a server action.
-- Profile data scoped to the authenticated user's UID.
+
+- Next.js 16 App Router and React 19.
+- Supabase Auth with email confirmation, protected dashboard and cookie-based sessions.
+- Restaurant and dish catalog: 120 restaurants, 3,000 dishes.
+- User profiles with selected city and optional diet/allergens/budget.
+- MCP bearer tokens with high entropy, SHA-256 hashes at rest, expiry and revocation.
 
 ### Important files
-- `app/login/page.tsx`: signup and login interface.
-- `app/login/actions.ts`: signup, sign-in and sign-out server actions.
-- `app/auth/confirm/route.ts`: PKCE email confirmation callback.
-- `app/dashboard/page.tsx`: protected dashboard and profile display.
-- `supabase/migrations/20261224000200_create_profiles.sql`: profile table, RLS policies and triggers.
 
-### Decision
-Use Supabase Auth with server-managed cookies and a profile row keyed by the auth user's UUID.
+- `lib/supabase/client.ts`, `server.ts`, `proxy.ts`: Supabase SSR clients and session refresh.
+- `app/dashboard/token-actions.ts`: one-time MCP token generation and user-owned token management.
+- `lib/mcp/auth.ts`: bearer token verification.
+- `supabase/migrations/20261224000300_create_mcp_tokens.sql`: token storage and secure token resolution.
 
-### Alternative rejected
-Manually storing bearer credentials in local storage. This would complicate secure server-side session validation and cookie handling.
+### Decision / alternative
 
-### Known flaw / remaining work
-MCP token issuance and authentication are not yet implemented. The profile currently has no user-editable preferences interface. Authentication tests have been performed manually; automated coverage is still needed.
+Opaque random MCP tokens are used instead of exposing Supabase credentials to external assistants. Only hashes are stored, so a database read does not yield usable plaintext tokens.
 
-### Likely judge question
-How do you prevent one user from reading another user's profile?
+## B3–B5 deterministic commerce
 
-Answer: The dashboard obtains the authenticated user from Supabase on the server and queries the profile using that user's UUID. The profiles table also has RLS policies requiring `auth.uid() = id`.
+### What exists on the implementation branch
 
-### Another likely judge question
-Why is diet initially unset?
+- Safe catalog querying in `lib/catalog/queries.ts`.
+- Central contract in `lib/orders/rules.ts`.
+- Independent checker in `independentlyCheckCart`.
+- Cart/order operations in `lib/orders/service.ts`.
+- Commerce schema and atomic RPCs in `supabase/migrations/20261227000100_create_commerce.sql`, followed by snapshot binding, FK index and internal function-grant migrations.
 
-Answer: The application must not assume dietary preferences. An unset diet remains unset until the user explicitly provides one.
+### Important decisions
 
-### Next
-Implement hashed MCP bearer tokens and authenticate the first live MCP tool.
+- Saved allergens are unioned with requested allergens.
+- Saved diet preferences cannot be weakened by a tool/chat argument.
+- An explicit user budget replaces the default budget and is retained in cart rules.
+- Unknown allergen or diet metadata, closed restaurants, invalid quantities and unsupported ETA requirements fail closed.
+- Restaurant descriptions are never sent to the model; several dataset descriptions contain prompt-injection text.
+- Every add/preview/place operation re-runs the order contract.
+- An independent checker reads the cart item rows rather than trusting the contract's boolean result.
+- A cart version changes when items change. Preview creates a short-lived confirmation tied to the cart version, amount, saved profile, cart rules and ETA.
+- A cart-item trigger rejects writes once the parent cart is no longer active, closing the concurrent add-after-place race. The order-confirmation RPC locks confirmation, cart and current profile. It compares saved profile/rule snapshots, then rechecks diet, allergens, budget, ETA and availability before consuming the confirmation and creating the order/order-item snapshots in one transaction.
+- A second preview with high-value acknowledgement is required above ₹2,000.
+- External MCP callers cannot prove a human approved a purchase; the first-party web app uses a separate Confirm and place order button.
 
-## B2 — MCP authentication walkthrough
+### ETA limitation
 
-### Implemented
-- Dashboard token creation, one-time display, copy and revocation.
-- Random bearer credentials with SHA-256 hashes stored in PostgreSQL.
-- Expiry enforcement and last-used timestamps.
-- Authenticated MCP endpoint at `/api/mcp`.
-- Initial `health` tool.
+ETA is preparation time plus heuristic travel minutes from restaurant coordinates to saved customer coordinates. Road distance is approximated as straight-line distance × 1.25 at an assumed 20 km/h. This must be described as an estimate, not real-time traffic.
 
-### Decision
-Use opaque bearer tokens rather than exposing Supabase user credentials to external MCP clients.
+## B6 MCP tools
 
-### Alternative rejected
-Store plaintext API tokens in the database. A database read would expose usable credentials.
+The authenticated `/api/mcp` endpoint registers eight tools:
 
-### Known flaw / remaining work
-The MCP endpoint has not yet passed live Inspector tests. Rate limiting and automated security tests remain outstanding. External MCP bearer authentication also cannot prove that a human approved an order; ordering will require its own explicit confirmation contract.
+- `health`
+- `search_restaurants`
+- `get_menu`
+- `add_to_cart`
+- `preview_order`
+- `place_order`
+- `track_order`
+- `cancel_order`
 
-### Likely judge question
-How can a leaked database snapshot expose a user's MCP credentials?
+The last seven are implemented in the feature branch. The seven new database migrations are applied and the schema/RPC grants are verified; all eight tools still need live MCP Inspector acceptance testing.
 
-Answer: The database stores only SHA-256 hashes of high-entropy random tokens. The original token cannot feasibly be recovered from its hash.
+## B7 first-party Genie
 
-### Next
-Deploy the endpoint and test missing, invalid, valid, revoked and expired credentials.
+### What exists on the implementation branch
 
-### B2 Judge Walkthrough Update
+- Authenticated chat API at `/api/genie`.
+- OpenAI tool calling with an allowlist of search, menu, add-to-cart and preview operations.
+- Visible tool activity in the chat.
+- Separate high-value acknowledgement route.
+- Separate order confirmation route and UI action.
+- No model-callable `place_order` function.
+- Restaurant descriptions are excluded from the model's accessible data.
 
-**Verified decision:** Opaque random bearer tokens are stored only as SHA-256 hashes. The live endpoint verifies tokens before passing authenticated context to the MCP server.
+### Configuration
 
-**Rejected alternative:** Storing plaintext tokens in the database would expose reusable credentials if the database were compromised.
+Set `OPENAI_API_KEY` as a server-only variable. `OPENAI_MODEL` is optional and defaults to `gpt-4o-mini`.
 
-**Verified behavior:** Missing and invalid tokens are rejected; a valid token can initialize the MCP session, discover tools, and execute the health tool.
+### Rate limiting
 
-**Known limitations:** Only the health tool is currently registered. Rate limiting and automated authentication tests remain pending. External MCP clients cannot prove that a human personally approved an order.
+MCP and first-party Genie requests are rate-limited per authenticated user using an atomic PostgreSQL fixed-window counter (60 requests per 60 seconds, with tighter limits on order-confirmation actions). Over-limit requests return HTTP 429 with Retry-After; if the database cannot verify the counter, the route fails closed with HTTP 503. This avoids a process-local limiter that would reset or diverge across serverless instances.
 
-**Likely judge question:** How do you prove the caller is authenticated?  
-**Answer:** The endpoint validates the bearer token against its SHA-256 hash in Supabase, checks revocation and expiry, and passes the resolved user identity into the MCP request context.
+## B8 automated safety validation
+
+There are 35 deterministic rule tests and 6 catalog/dataset integrity tests. The rule tests in `tests/orders/rules.test.mjs` covering diet restrictions, allergen unions, unknown metadata, budgets, quantities, closed restaurants, ETA constraints, high-value orders and independent safety checks.
+
+The dataset contains 40 natural-language intents. End-to-end LLM execution of all 40, hidden hackathon scenarios and the 20-parallel-placement race test remain outstanding and must not be claimed as passed until run.
+
+## Likely judge questions
+
+**How are prompt injections prevented?**  
+Restaurant descriptions remain in the source database for traceability but are omitted from all model-facing and MCP-facing queries. The agent uses an allowlisted tool dispatcher. The model cannot modify code-enforced order policy.
+
+**Can an AI assistant bypass a saved allergy?**  
+No. The saved allergen set is always unioned with request/cart allergens. Unknown metadata fails closed. The same check runs at add, preview and place, followed by a separate raw-cart checker.
+
+**What prevents stale or replayed confirmations?**  
+A confirmation expires after ten minutes, is bound to user/cart/version/total/rules/profile/location/ETA, and is locked and marked used in the same transaction that creates the order.
+
+**Can two parallel place calls create two orders?**  
+The database transaction locks the one-use confirmation. The second caller sees a consumed confirmation and fails. Run the 20-call race test against the migrated database before claiming measured proof.
+
+**How is a human approval proven for external MCP clients?**  
+It cannot be proven by bearer authentication alone. The limitation is documented. First-party Genie requires the user to press a separate final confirmation action.
+
+**Is the ETA live traffic?**  
+No. Current ETA uses an explicit distance/speed heuristic. Do not claim traffic-aware routing.
+
+## Remaining operational steps
+
+Configure the missing Genie model key, save a delivery location, verify all eight tools in MCP Inspector and run the end-to-end intent/security/concurrency suite. The database migrations are already applied. See [STATUS.md](./STATUS.md).

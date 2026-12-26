@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --experimental-strip-types --test tests/orders/rules.test.mjs tests/catalog/dataset.test.mjs"
+    "test": "node --experimental-strip-types --test tests/orders/rules.test.mjs tests/catalog/dataset.test.mjs tests/security/migrations.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.6.0",

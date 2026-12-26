@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const root = process.cwd();
+const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
+
+const commerce = read("supabase/migrations/20261227000100_create_commerce.sql");
+const snapshot = read("supabase/migrations/20261227000400_validate_order_snapshot_in_transaction.sql");
+const rateLimit = read("supabase/migrations/20261227000300_add_mcp_rate_limit.sql");
+const grants = read("supabase/migrations/20261227000600_restrict_internal_function_execution.sql");
+const finalSnapshot = read("supabase/migrations/20261227000700_tighten_order_snapshot_validation.sql");
+const setup = read("supabase/SETUP_COMMERCE.sql");
+const mcpRoute = read("app/api/mcp/route.ts");
+const genieRoute = read("app/api/genie/route.ts");
+const catalogQueries = read("lib/catalog/queries.ts");
+
+test("commerce schema binds a one-use confirmation to exact profile and rules snapshots", () => {
+  assert.match(snapshot, /rules_snapshot jsonb not null/);
+  assert.match(snapshot, /profile_snapshot jsonb not null/);
+  assert.match(snapshot, /rules_snapshot is distinct from v_cart.rules/);
+  assert.match(snapshot, /profile_snapshot is distinct from jsonb_build_object/);
+});
+
+test("final order transaction checks diet, allergens, budget and restaurant availability", () => {
+  assert.match(finalSnapshot, /v_profile.diet/);
+  assert.match(finalSnapshot, /v_profile.allergens/);
+  assert.match(finalSnapshot, /v_effective_budget/);
+  assert.match(finalSnapshot, /r.is_open is not true/);
+  assert.match(finalSnapshot, /v_max_eta/);
+  assert.match(finalSnapshot, /d.allergens is null/);
+});
+
+test("order and rate-limit RPCs use invoker security and service-role-only grants", () => {
+  assert.match(commerce, /security invoker/i);
+  assert.match(rateLimit, /security invoker/i);
+  assert.match(commerce, /revoke all on function public.place_order_with_confirmation[\s\S]*?from public, anon, authenticated/i);
+  assert.match(rateLimit, /grant execute on function public.consume_mcp_rate_limit[\s\S]*?to service_role/i);
+});
+
+test("delivery coordinate constraint requires both coordinates or neither", () => {
+  const delivery = read("supabase/migrations/20261227000200_harden_delivery_coordinates.sql");
+  assert.match(delivery, /delivery_lat is null and delivery_lng is null/);
+  assert.match(delivery, /delivery_lat is not null and delivery_lng is not null/);
+});
+
+test("internal database functions are not executable by browser roles", () => {
+  assert.match(grants, /revoke all on function public.handle_new_user()[\s\S]*?from public, anon, authenticated/i);
+  assert.match(grants, /revoke all on function public.rls_auto_enable()[\s\S]*?from public, anon, authenticated/i);
+  assert.match(grants, /revoke all on function public.resolve_mcp_token(text)[\s\S]*?from public, anon, authenticated/i);
+  assert.match(grants, /grant execute on function public.resolve_mcp_token(text) to anon/i);
+  assert.match(grants, /alter function public.health_check()[\s\S]*?set search_path = ''/i);
+});
+
+test("restaurant catalog queries do not select untrusted restaurant descriptions", () => {
+  assert.doesNotMatch(catalogQueries, /.select([^\n]*description/i);
+});
+
+test("first-party Genie does not expose a model-callable place-order tool", () => {
+  assert.doesNotMatch(genieRoute, /name:\s*["']place_order["']/);
+  assert.match(genieRoute, /The model cannot place orders directly|Never claim an order was placed/i);
+  assert.match(mcpRoute, /place_order/);
+});
+
+test("one-run setup script includes every dated commerce migration", () => {
+  for (let day = 1; day <= 7; day += 1) {
+    const stamp = String(day).padStart(2, "0");
+    assert.ok(setup.includes(`2026122700${stamp}00_`), `Missing migration 2026122700${stamp}00`);
+  }
+});

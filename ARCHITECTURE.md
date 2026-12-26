@@ -93,6 +93,10 @@ The dataset defines ETA as preparation minutes plus travel minutes from restaura
 - Restaurant description fields are untrusted prompt-injection content and are never selected for model or MCP responses.
 - External MCP authentication cannot establish proof of human approval; first-party Genie requires an explicit browser confirmation.
 
+## Rate limiting
+
+- Authenticated MCP requests pass through an atomic per-user fixed-window limiter (60 requests per 60 seconds); excess requests receive HTTP 429 and Retry-After. A database error fails closed with HTTP 503.
+
 ## Current limitations
 
 - Commerce migrations have been committed but still require application to the connected Supabase project.

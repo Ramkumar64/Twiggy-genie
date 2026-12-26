@@ -6,8 +6,13 @@ export type DeliveryLocationResult = { success: true } | { success: false; error
 
 export async function saveDeliveryLocation(formData: FormData): Promise<DeliveryLocationResult> {
   const address = String(formData.get("delivery_address") ?? "").trim();
-  const lat = Number(formData.get("delivery_lat"));
-  const lng = Number(formData.get("delivery_lng"));
+  const rawLat = formData.get("delivery_lat");
+  const rawLng = formData.get("delivery_lng");
+  if (typeof rawLat !== "string" || !rawLat.trim() || typeof rawLng !== "string" || !rawLng.trim()) {
+    return { success: false, error: "Enter both latitude and longitude coordinates." };
+  }
+  const lat = Number(rawLat);
+  const lng = Number(rawLng);
 
   if (address.length < 5 || address.length > 250) {
     return { success: false, error: "Enter a delivery address between 5 and 250 characters." };

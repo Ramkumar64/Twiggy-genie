@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint .",
     "test": "node --experimental-strip-types --test tests/orders/rules.test.mjs tests/catalog/dataset.test.mjs tests/security/migrations.test.mjs tests/security/brief-contract.test.mjs",
-    "eval": "node scripts/run-evals.mjs"
+    "eval": "node scripts/run-evals.mjs",
+    "smoke:mcp": "node scripts/smoke-mcp.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.6.0",

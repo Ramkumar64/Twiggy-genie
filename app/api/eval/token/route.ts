@@ -45,7 +45,13 @@ export async function POST(request: Request) {
     p_window_seconds: 3600,
   });
   if (rateLimitError) {
-    console.error("Eval token rate limit unavailable:", { code: rateLimitError.code });
+    console.error("Eval token rate limit unavailable:", {
+      name: rateLimitError.name,
+      code: rateLimitError.code ?? null,
+      message: rateLimitError.message ?? String(rateLimitError),
+      details: rateLimitError.details ?? null,
+      hint: rateLimitError.hint ?? null,
+    });
     return Response.json({ error: "Evaluation token provisioning is temporarily unavailable." }, { status: 503 });
   }
   if (allowed !== true) {

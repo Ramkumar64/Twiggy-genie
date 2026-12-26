@@ -118,7 +118,6 @@ const handler = createMcpHandler((context) => {
         allergens: allergens.optional(),
         budget: z.number().int().positive().optional(),
         maxEtaMinutes: z.number().int().min(1).max(240).optional(),
-        acknowledgeHighValue: z.boolean().default(false),
       }),
     },
     async (input) => {

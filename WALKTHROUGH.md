@@ -33,7 +33,7 @@ Opaque random MCP tokens are used instead of exposing Supabase credentials to ex
 - Central contract in `lib/orders/rules.ts`.
 - Independent checker in `independentlyCheckCart`.
 - Cart/order operations in `lib/orders/service.ts`.
-- Commerce schema and atomic RPCs in `supabase/migrations/20261227000100_create_commerce.sql`.
+- Commerce schema and atomic RPCs in `supabase/migrations/20261227000100_create_commerce.sql`, followed by snapshot binding, FK index and internal function-grant migrations.
 
 ### Important decisions
 
@@ -45,7 +45,7 @@ Opaque random MCP tokens are used instead of exposing Supabase credentials to ex
 - Every add/preview/place operation re-runs the order contract.
 - An independent checker reads the cart item rows rather than trusting the contract's boolean result.
 - A cart version changes when items change. Preview creates a short-lived confirmation tied to the cart version, amount, saved profile, cart rules and ETA.
-- The order-confirmation RPC locks confirmation and cart, then consumes the confirmation and creates the order/order-item snapshots in one transaction.
+- The order-confirmation RPC locks confirmation, cart and current profile. It compares saved profile/rule snapshots, then rechecks diet, allergens, budget, ETA and availability before consuming the confirmation and creating the order/order-item snapshots in one transaction.
 - A second preview with high-value acknowledgement is required above ₹2,000.
 - External MCP callers cannot prove a human approved a purchase; the first-party web app uses a separate Confirm and place order button.
 
@@ -66,7 +66,7 @@ The authenticated `/api/mcp` endpoint registers eight tools:
 - `track_order`
 - `cancel_order`
 
-The last seven are implemented in the feature branch but still require live MCP Inspector testing after the commerce migrations are applied.
+The last seven are implemented in the feature branch. The seven new database migrations are applied and the schema/RPC grants are verified; all eight tools still need live MCP Inspector acceptance testing.
 
 ## B7 first-party Genie
 
@@ -116,4 +116,4 @@ No. Current ETA uses an explicit distance/speed heuristic. Do not claim traffic-
 
 ## Remaining operational steps
 
-Apply the three new commerce, coordinate-hardening and rate-limit migrations in Supabase, configure the Genie model key, save a delivery location, verify all eight tools in MCP Inspector and run the end-to-end intent/security/concurrency suite. See [STATUS.md](./STATUS.md).
+Configure the missing Genie model key, save a delivery location, verify all eight tools in MCP Inspector and run the end-to-end intent/security/concurrency suite. The database migrations are already applied. See [STATUS.md](./STATUS.md).

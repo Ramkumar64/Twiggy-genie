@@ -94,8 +94,19 @@ export async function getUserFoodProfile(userId: string): Promise<FoodProfile> {
   if (data.diet !== null && !["veg", "jain", "eggetarian", "nonveg"].includes(data.diet)) {
     throw new CatalogError("The saved diet preference is invalid.", "INVALID_PROFILE_DIET");
   }
-  if (!Array.isArray(data.allergens) || !data.allergens.every((item: unknown) => typeof item === "string")) {
+  const supportedAllergens = ["dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"];
+  if (!Array.isArray(data.allergens) ||
+      !data.allergens.every((item: unknown) => typeof item === "string" && supportedAllergens.includes(item))) {
     throw new CatalogError("The saved allergen preferences are invalid.", "INVALID_PROFILE_ALLERGENS");
+  }
+  if ((data.delivery_lat === null) !== (data.delivery_lng === null) ||
+      (data.delivery_lat !== null && (!Number.isFinite(data.delivery_lat) || data.delivery_lat < -90 || data.delivery_lat > 90)) ||
+      (data.delivery_lng !== null && (!Number.isFinite(data.delivery_lng) || data.delivery_lng < -180 || data.delivery_lng > 180))) {
+    throw new CatalogError("The saved delivery coordinates are invalid.", "INVALID_DELIVERY_COORDINATES");
+  }
+  if (data.delivery_address !== null &&
+      (typeof data.delivery_address !== "string" || data.delivery_address.trim().length < 5 || data.delivery_address.trim().length > 250)) {
+    throw new CatalogError("The saved delivery address is invalid.", "INVALID_DELIVERY_ADDRESS");
   }
   if (data.budget !== null && (!Number.isSafeInteger(data.budget) || data.budget <= 0)) {
     throw new CatalogError("The saved budget is invalid.", "INVALID_PROFILE_BUDGET");
@@ -158,7 +169,9 @@ export async function getMenuForUser(
   const { data: restaurant, error: restaurantError } = await adminSupabase
     .from("restaurants")
     .select("id, name, city, cuisine, rating, open_hours, is_open, price_band")
-    .eq("id", restaurantId).maybeSingle();
+    .eq("id", restaurantId)
+    .eq("city", profile.city)
+    .maybeSingle();
   if (restaurantError) {
     console.error("MCP restaurant lookup failed:", { code: restaurantError.code, message: restaurantError.message });
     throw new CatalogError("Restaurant lookup is temporarily unavailable.", "RESTAURANT_QUERY_FAILED");

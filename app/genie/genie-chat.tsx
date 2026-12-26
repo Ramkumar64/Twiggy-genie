@@ -86,6 +86,7 @@ export default function GenieChat() {
                 requiresHighValueAcknowledgement: true,
                 total: result.total,
                 etaMinutes: result.etaMinutes,
+                items: result.items,
               });
             }
           } else if (payload.type === "message_delta") {

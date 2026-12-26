@@ -342,3 +342,12 @@ button, input { font: inherit; }
   .genie-composer { align-items: stretch; flex-direction: column; }
   .genie-composer button { width: 100%; }
 }
+
+
+.genie-order-items {
+  margin: 12px 0 16px;
+  padding-left: 20px;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.7;
+}

@@ -1579,6 +1579,10 @@ alter table public.profiles
   add constraint profiles_budget_check
   check (budget between 1 and 100000);
 
+-- All profile mutations now go through authenticated server actions and RPCs.
+-- This prevents direct Data API updates from bypassing cart/profile snapshot checks.
+revoke update on table public.profiles from public, anon, authenticated;
+
 -- Keep the city, dietary preferences, and budget update atomic.
 -- A city change is rejected while the user has items in an active cart.
 -- A successful city change invalidates the saved delivery address and coordinates.

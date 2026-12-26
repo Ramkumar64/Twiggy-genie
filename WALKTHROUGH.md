@@ -84,6 +84,10 @@ The last seven are implemented in the feature branch but still require live MCP 
 
 Set `OPENAI_API_KEY` as a server-only variable. `OPENAI_MODEL` is optional and defaults to `gpt-4o-mini`.
 
+### Rate limiting
+
+MCP requests are rate-limited per authenticated user using an atomic PostgreSQL fixed-window counter (60 requests per 60 seconds). Over-limit requests return HTTP 429 with Retry-After; if the database cannot verify the counter, the route fails closed with HTTP 503. This avoids a process-local limiter that would reset or diverge across serverless instances.
+
 ## B8 automated safety validation
 
 There are 35 deterministic rule tests in `tests/orders/rules.test.mjs` covering diet restrictions, allergen unions, unknown metadata, budgets, quantities, closed restaurants, ETA constraints, high-value orders and independent safety checks.

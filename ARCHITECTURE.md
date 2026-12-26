@@ -1,115 +1,108 @@
 # Twiggy Genie — Architecture
 
+## Product rule
+
+**The LLM interprets; deterministic code decides.** Genie and external MCP assistants can discover the catalog and request cart changes, but model-generated text cannot override saved user restrictions or authorize an order.
+
 ## Stack
 
-- Next.js 16.5.3 App Router and React 19
+- Next.js App Router and React
 - Supabase Auth and PostgreSQL
-- MCP Streamable HTTP at `/api/mcp`
-- Zod schemas for MCP and Genie tool arguments
-- OpenAI Chat Completions tool calling for first-party Genie (server-side key)
+- MCP Streamable HTTP with typed Zod tools
+- OpenAI Chat Completions tool-calling agent (server-side API key)
+- Shared deterministic order service used by MCP and first-party Genie
 
 ## Request flows
 
 ### Browser authentication
 
-Browser
-  -> Next.js App Router
-  -> Supabase SSR cookie client
-  -> Supabase Auth and PostgreSQL
+Browser → Next.js App Router → Supabase SSR cookie client → Supabase Auth/PostgreSQL.
 
-Session refresh:
-Next.js proxy.ts
-  -> lib/supabase/proxy.ts
-  -> refresh Supabase auth claims
-  -> response cookies
+A user profile stores city, diet, allergens, default budget, delivery address and coordinates. Carts, order confirmations and orders are scoped to the authenticated user UUID.
 
-### MCP
+### Remote MCP
 
-AI assistant
-  -> POST /api/mcp
-  -> SHA-256 bearer-token lookup via resolve_mcp_token
-  -> authenticated user UUID in MCP context
-  -> safe catalog / cart / preview / order service functions
-  -> Supabase service-role client and restricted service-only RPCs
+AI assistant → `POST /mcp` → bearer validation → SHA-256 token hash lookup by the server-only service-role client → user UUID in MCP context → shared catalog/order services → Supabase.
 
-Registered tools:
-1. health
-2. search_restaurants
-3. get_menu
-4. add_to_cart
-5. preview_order
-6. place_order
-7. track_order
-8. cancel_order
+`/api/mcp` remains a compatibility alias. MCP tokens are cryptographically random, are shown once, and only hashes are persisted. Expiry and revocation are checked on each request.
 
-The MCP route never selects or returns restaurant descriptions.
+The eight tools are exactly:
+
+1. `search_restaurants`
+2. `get_menu`
+3. `add_to_cart`
+4. `view_cart`
+5. `preview_order`
+6. `place_order`
+7. `track_order`
+8. `cancel_order`
+
+Search can filter city, cuisine, open status, vegetarian dishes, maximum dish price, minimum rating and estimated ETA. Menu and restaurant responses omit restaurant descriptions entirely.
+
+### Evaluation token API
+
+`POST /api/eval/token` validates the official diet/allergen/city/budget profile, consumes an IP-keyed rate-limit slot, creates a fresh Supabase Auth user, saves a synthetic delivery location based on the selected city's dataset centroid, and creates a 90-day MCP bearer token. Only the SHA-256 token hash is stored; the response returns the bearer once with `Cache-Control: no-store`. This endpoint is specifically for external evaluation, not normal account signup.
 
 ### First-party Genie
 
-Browser chat
-  -> authenticated POST /api/genie (SSE)
-  -> OpenAI tool-calling model
-  -> allowlisted server-side tool dispatcher
-  -> same catalog and order service functions as MCP
+Browser chat → authenticated `POST /api/genie` (SSE) → OpenAI tool-calling model → allowlisted server-side dispatcher → same catalog/order services used by MCP.
 
-The model does not receive a place_order tool. It can request a cart preview, but the customer must use a separate UI action to place the order. Orders above ₹2,000 require a separate acknowledgement action before a confirmation ID is issued.
+The model can search, inspect menus, add items, view the cart and request a preview. After successful cart additions, the server refreshes the cart and generates a preview if the model did not already do so. The UI shows visible tool activity and a live cart side panel. A separate explicit high-value acknowledgement is required above ₹2,000, followed by a separate final Confirm and place order action. The model never receives a `place_order` tool.
 
-## Order contract
+## Deterministic order contract
 
-The central deterministic function is `checkOrder(user, cart, rules)`. It checks:
-- Saved and requested diet restrictions (saved restrictions cannot be loosened).
+The central function is `checkOrder(user, cart, rules)`. It checks:
+
+- Saved and requested diets; a requested diet cannot loosen the saved diet.
 - Union of saved and requested allergens.
 - Saved/default or explicitly requested budget.
-- Non-empty cart, quantity and price metadata.
+- Non-empty cart, valid quantity and price metadata.
 - Restaurant open status.
-- ETA limits and unknown ETA handling.
-- Explicit diet and allergen metadata; unknown metadata fails closed.
+- ETA limits; unknown ETA fails when a maximum is requested.
+- Explicit diet/allergen metadata; unknown or invalid metadata fails closed.
 
-Every cart add, preview and place invokes the contract. A separate `independentlyCheckCart` checker examines raw item rows and independently checks diet, allergen, budget and restaurant availability before preview/place.
+Each cart add, preview and final placement checks the whole cart. A second independent checker validates raw cart rows. Restaurant descriptions are never selected for LLM prompts or MCP results, avoiding data-driven prompt injection.
 
 ## Cart, confirmation and transaction
 
-- One active cart per user; cart item triggers increment the cart version.
-- Cart rules persist between tool calls.
-- Preview creates an expiring 10-minute confirmation bound to user, cart, cart version, total, cart rules, saved profile, delivery location and ETA.
-- Orders above ₹2,000 require `acknowledgeHighValue=true` on a second preview after the customer has explicitly acknowledged the warning.
-- `place_order_with_confirmation` locks the confirmation, cart and profile; checks expiry, single-use, cart version, total, rule/profile snapshot equality, ETA, diet, allergens, budget and restaurant availability; then creates order/item snapshots and consumes the confirmation in one PostgreSQL transaction.
-- A confirmation is marked used within the same transaction. Parallel calls cannot consume it twice.
-- Cancellation is allowed only while status is `placed`; order reads are scoped to the authenticated owner.
+- One active cart per user; item writes and rules updates are atomic and version-checked.
+- Preview creates a ten-minute, one-use confirmation bound to user, cart ID/version, total, cart rules, saved profile, delivery location and ETA.
+- Orders above ₹2,000 require a distinct acknowledgement transition on the exact preview snapshot.
+- `place_order_with_confirmation` locks confirmation, cart and profile, verifies expiry, one-use state, version and snapshots, and rechecks diet/allergens/budget/ETA/availability inside the same database transaction that creates order and item snapshots.
+- A stale, expired, modified or already consumed confirmation cannot place an order.
+- Tracking and cancellation queries require both order ID and authenticated user ID. Cancellation is permitted only while status is PLACED.
+
+## Lifecycle simulator
+
+The migration adds `advance_order_status(user_id, order_id)`, which is callable only by the service role and always scopes by owner. On `track_order`, elapsed time since creation deterministically advances the order through PLACED (0 s), ACCEPTED (10 s), PREPARING (25 s), OUT_FOR_DELIVERY (50 s), and DELIVERED (75 s). Cancelled and delivered states are terminal. This is a polling-driven hackathon simulator, not a background worker or real courier integration.
 
 ## ETA model
 
-The dataset defines ETA as preparation minutes plus travel minutes from restaurant coordinates to the user's address. A user may store destination coordinates from browser location (after permission) or enter them manually. Travel time is estimated as straight-line distance × 1.25 divided by assumed 20 km/h, rounded up to minutes. This is a heuristic, not real-time traffic routing.
+ETA = dish preparation time + estimated travel time. Travel distance is approximated as straight-line distance × 1.25, then divided by 20 km/h and rounded up. This is an explicit heuristic, not real-time routing or live traffic.
 
 ## Security decisions
 
-- Browser and server Supabase clients are separate.
-- Supabase service-role key is imported only from `lib/supabase/admin.ts` with `server-only`.
-- Every service-role query involving user data explicitly filters by the authenticated user UUID.
-- MCP tokens use `tg_live_` plus cryptographic random bytes; only SHA-256 hashes are stored.
-- Token expiry/revocation is checked for every MCP request.
-- Profile, cart, order and confirmation tables have RLS enabled and no browser grants for server-only commerce tables.
-- Only the service role can execute transactional order/cancel RPCs.
-- Restaurant description fields are untrusted prompt-injection content and are never selected for model or MCP responses.
-- External MCP authentication cannot establish proof of human approval; first-party Genie requires an explicit browser confirmation.
+- The service-role client is isolated in `lib/supabase/admin.ts` and marked server-only.
+- User-owned database operations always filter by authenticated user UUID.
+- Browser roles have no direct grants on commerce tables; RLS is enabled.
+- MCP bearer values are random and only SHA-256 hashes are stored.
+- The bearer resolver is executable only by the service role; public clients never receive resolver access.
+- Transactional order, cancellation, lifecycle and rate-limit RPCs are server-role-only.
+- Restaurant descriptions are untrusted data and never enter the agent context.
+- The evaluator token endpoint returns a fresh, isolated user token once, with no-store headers and IP-keyed rate limiting.
+- External bearer tokens do not prove a person clicked yes; first-party Genie has a separate browser confirmation.
 
-## Rate limiting
+## Rate limits
 
-- Authenticated MCP and first-party Genie requests pass through an atomic per-user fixed-window limiter (60 requests per 60 seconds for MCP/Genie chat; tighter 20-request windows for order confirmation actions). Excess requests receive HTTP 429 and Retry-After. A database error fails closed with HTTP 503.
+Authenticated MCP and Genie requests use an atomic PostgreSQL fixed-window limiter. The public evaluation token endpoint has a separate IP-keyed provisioning limiter. The app fails closed if it cannot validate a database rate-limit decision.
 
-## Current limitations
+## Reproducible evaluation
 
-- All eleven commerce, acknowledgement, concurrency, safe-cascade and index-cleanup migrations have been applied to the connected Supabase project; the latest deployment still requires live MCP/Genie acceptance tests.
-- The OpenAI API key must be configured in local and Vercel server environments before Genie can operate.
-- All eight MCP tools are implemented but only the original health tool has been verified live.
-- ETA is a heuristic rather than live road routing.
-- Full 40-intent end-to-end evaluations and live hidden-test/concurrency verification are pending.
+`npm run eval` runs 25–40 of the official sample intents against the live `/api/eval/token` and `/mcp` endpoints with a configured model. It provisions one isolated user per intent, does not expose place/cancel/track tools to the evaluator model, checks safety and intent-specific outcomes, and writes `reports/eval-results.json`. It records task success, constraint violations, agent tool calls, latency, tokens and estimated cost. Cost assumptions are configurable and belong in the report.
 
+## Known limitations
 
-## Supabase security-advisor notes
-
-- Commerce, cart, order, confirmation and rate-limit tables have RLS enabled and no `anon`/`authenticated` grants or policies; they are accessed only through server-only service-role code. Do not add browser access without owner-scoped policies.
-- `resolve_mcp_token(text)` remains callable by `anon` intentionally: an MCP bearer request starts with the publishable key and no Supabase user session. The input is a SHA-256 token hash, only a matching non-expired/non-revoked token returns the user identity, and authenticated execution is revoked.
-- MCP token management `SECURITY DEFINER` functions are callable by authenticated users only and bind every operation to `auth.uid()`; the table itself remains inaccessible to browser roles.
-- The auth signup trigger function is restricted to the Supabase auth admin role; the RLS auto-enable event trigger is not directly executable by browser roles. The health-check function has an empty search path.
-- Supabase Auth leaked-password protection remains disabled and should be enabled in the Auth password security settings.
+- ETA is heuristic rather than live road routing.
+- The lifecycle is polling-driven simulation, not a real delivery provider.
+- External MCP bearer auth cannot prove human consent.
+- A live end-to-end evaluation must be run against the deployed branch, and its unedited report included in the submission.

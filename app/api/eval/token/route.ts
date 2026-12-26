@@ -81,7 +81,7 @@ export async function POST(request: Request) {
     city: parsed.data.city,
     diet: parsed.data.diet,
     allergens: parsed.data.allergens,
-    budget: parsed.data.budget ?? null,
+    budget: parsed.data.budget ?? 500,
     delivery_address: `Synthetic evaluation location, ${parsed.data.city}`,
     delivery_lat: location.lat,
     delivery_lng: location.lng,

@@ -26,14 +26,14 @@ Last updated: 27 December 2026
 - [x] Dashboard delivery-address and coordinate editor
 - [x] First-party Genie chat API and UI with visible tool activity
 - [x] Model cannot call place_order directly; explicit separate UI confirmation required
-- [x] 35 deterministic safety/rules tests plus 6 official dataset-integrity tests
+- [x] 35 deterministic safety/rules tests, 6 official dataset-integrity tests and 9 migration/security invariant tests
 - [x] Atomic per-user rate limiting for MCP and first-party Genie APIs (60 requests per minute; fail-closed if its database check is unavailable)
 - [x] GitHub Actions CI passed on prior backend batches; latest Genie UI/API batch is being verified
 
 ## External actions required before production order flow is considered live
 
 - [ ] Connect Supabase integration and apply `20261227000100_create_commerce.sql` and `20261227000200_harden_delivery_coordinates.sql`
-- [x] Applied all seven commerce, delivery, snapshot-validation, indexing and function-grant migrations to connected Supabase project
+- [x] Applied all eight commerce, delivery, snapshot-validation, indexing, function-grant and cart-race-guard migrations to connected Supabase project
 - [x] Verified commerce tables exist with RLS enabled, no browser grants, and service-role-only order/rate RPCs
 - [x] Verified final order transaction binds profile/rules snapshots and independently rechecks diet/allergens/budget/availability
 - [ ] Set `OPENAI_API_KEY` as a server-side environment variable locally and in Vercel

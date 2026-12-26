@@ -10,6 +10,7 @@ const search = read("../../lib/catalog/queries.ts");
 const orders = read("../../lib/orders/service.ts");
 const genie = read("../../app/api/genie/route.ts");
 const simulator = read("../../supabase/migrations/20261227001200_add_eval_tokens_and_order_simulator.sql");
+const deterministicLifecycle = read("../../supabase/migrations/20261227001300_make_order_lifecycle_deterministic.sql");
 
 test("public evaluator contract exposes authenticated MCP at /mcp", () => {
   assert.match(alias, /export \{ POST \} from ["']\.\.\/api\/mcp\/route["']/);
@@ -51,6 +52,10 @@ test("simulator implements the full lifecycle and scopes transitions to the owne
   }
   assert.match(simulator, /o\.user_id = p_user_id/);
   assert.match(orders, /rpc\("advance_order_status"/);
+  assert.ok(deterministicLifecycle.includes("when 'placed' then 'accepted'"));
+  assert.ok(deterministicLifecycle.includes("when 'accepted' then 'preparing'"));
+  assert.ok(deterministicLifecycle.includes("when 'preparing' then 'out_for_delivery'"));
+  assert.ok(deterministicLifecycle.includes("when 'out_for_delivery' then 'delivered'"));
 });
 
 test("Genie previews after successful cart additions and cannot place orders from model calls", () => {

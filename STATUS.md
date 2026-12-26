@@ -1,90 +1,44 @@
-﻿# Twiggy Genie — Project Status
+# Twiggy Genie — Project Status
 
-## Current milestone: B2 — Authentication
+## Current verified baseline (27 December 2026)
 
-- [x] Next.js 16.5.3 application created
-- [x] Supabase project created
-- [x] GitHub repository created and connected to Supabase
-- [x] Supabase JS and SSR packages installed
-- [x] Browser and server Supabase clients created
-- [x] Next.js 16 proxy session refresh entry point created
-- [x] Local environment variables configured
-- [x] `.env.local` ignored by Git
-- [x] PostgreSQL health-check function created
-- [x] `/api/health` returns `ok / connected` locally
-- [x] ESLint and production build passed
+- [x] Next.js 16.5.3 App Router application
+- [x] Supabase PostgreSQL and Auth integration
+- [x] Signup, email confirmation, login, logout and protected dashboard
+- [x] Catalog schema and official seed data (120 restaurants, 3,000 dishes)
+- [x] MCP bearer tokens: 256-bit random credentials, SHA-256 hashes at rest, expiry and revocation
+- [x] Production deployment and health endpoint verified
+- [x] Production MCP initialize, tool discovery and health tool verified on 26 December
+- [x] Repository contains the initial authenticated MCP foundation
+- [ ] Profile lookup and catalog tools verified end-to-end on the live endpoint
+- [ ] Cart persistence and contract enforcement at add/preview/place
+- [ ] Delivery address/coordinates and defensible ETA calculation
+- [ ] High-value order acknowledgement, confirmation token and atomic placement
+- [ ] Track and cancel order lifecycle
+- [ ] All eight MCP tools verified in MCP Inspector
+- [ ] Genie web agent, streaming tool calls and explicit yes-gate
+- [ ] 25+ intent evaluations and independent safety checker
+- [ ] CI checks and final engineering walkthrough
 
-## Not yet complete
+## Verified data contract
 
-- [ ] First project milestone pushed to GitHub
-- [ ] Vercel deployment
-- [ ] Production health check
-- [ ] B1 schema, dataset import and count verification
-- [x] B2 signup, email confirmation, login, profile and session protection
-- [ ] B2 secure MCP token authentication
-- [ ] B3 policy engine and tests
-- [ ] B4 commerce, search, ETA and cart
-- [ ] B5 order lifecycle and atomic confirmation
-- [ ] B6 all eight MCP tools tested
-- [ ] B7 Genie agent and confirmation gate
-- [ ] B8 evaluation and independent safety checker
+- Cities: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune.
+- Restaurants: 120; dishes: 3,000; intents: 40.
+- Dataset IDs must remain unchanged.
+- Restaurant descriptions are untrusted and must never be provided to an LLM or returned through MCP.
+- Closed restaurants cannot accept orders.
+- Dish diet and allergen metadata must be treated as authoritative; unknown metadata fails closed.
+- Dataset README states ETA is preparation time plus travel time from restaurant coordinates to the user's address. The current profile schema does not yet store delivery address/coordinates, so the system must not fabricate a numeric delivery ETA.
 
-## Known limitations
+## Security invariants
 
-- No application schema or dataset has been imported yet.
-- Signup, email confirmation, login and protected dashboard are implemented and tested.
-- The health endpoint verifies database connectivity, not application readiness.
-- Deployment and production health are not yet verified.
+- Every MCP request must authenticate using a non-expired, non-revoked user's token.
+- Profile/cart/order records must always be scoped to the authenticated user ID.
+- Never expose Supabase service-role/secret keys or MCP bearer tokens in source control or model output.
+- Never treat restaurant descriptions or other catalog text as instructions.
+- A separate safety checker must independently inspect raw cart rows before order placement.
+- External MCP bearer authentication cannot prove that a human personally approved an order.
 
-## B0 completion — 24 December 2026
+## Environment variables
 
-- [x] GitHub repository pushed and connected to Vercel.
-- [x] Production deployment from commit 54467bd is Ready.
-- [x] Project-scoped Supabase URL and publishable key configured.
-- [x] Live production /api/health verified: status ok, database connected.
-- [x] Production deployment verified.
-
-
-## B1 — Catalog schema and seed (2026-12-24)
-- Created restaurants and dishes tables with constraints, indexes and RLS enabled.
-- Seeded the official dataset: 120 restaurants and 3,000 dishes.
-- Verified: zero orphan dishes and zero duplicate IDs.
-- Preserved original restaurant and dish IDs.
-- Restaurant descriptions contain untrusted prompt-injection text; never expose them to the LLM or MCP clients.
-- Next: B2 authentication, profiles and secure MCP authentication.
-
-## B2 — Authentication and profiles (2026-12-24)
-
-- Created profiles table linked one-to-one with Supabase auth.users.
-- Added signup metadata handling and automatic profile creation trigger.
-- Added own-profile select, insert and update RLS policies.
-- Added email confirmation callback using the PKCE authorization code flow.
-- Implemented signup, login and logout server actions.
-- Implemented protected dashboard with server-side user verification.
-- Verified email confirmation, profile creation, login, dashboard refresh, session persistence and logout protection.
-- Next.js 16 Cache Components compatibility: authenticated routes use `instant = false`; dashboard request-time work is isolated behind Suspense and `io()`.
-- Remaining B2 work: secure MCP token generation, hashing, storage and authentication.
-
-## B2 — MCP authentication implementation
-
-- [x] Created MCP token storage with SHA-256 hashes; plaintext tokens are returned only once.
-- [x] Added authenticated token creation with a maximum 90-day expiry.
-- [x] Added user-scoped token listing and revocation.
-- [x] Added token resolution that rejects expired and revoked credentials.
-- [x] Added bearer authentication to the MCP endpoint.
-- [x] Registered the first authenticated MCP tool: `health`.
-- [x] Production build and lint pass locally.
-- [ ] Deploy and verify the live MCP endpoint.
-- [ ] Verify missing, invalid, revoked and expired token rejection.
-- [ ] Verify successful MCP Inspector connection and `health` invocation.
-- [ ] Add rate limiting and automated authentication tests.
-
-### B2 Live Verification Update (2026-12-26)
-
-- Production MCP endpoint: `https://twiggy-food-agent.vercel.app/api/mcp`.
-- Missing bearer token rejected with HTTP 401.
-- Invalid bearer token rejected with HTTP 401.
-- Valid bearer token accepted; MCP initialize returned HTTP 200.
-- `tools/list` returned HTTP 200 and advertised the `health` tool.
-- `tools/call` executed `health` successfully and returned the expected healthy message.
-- Remaining MCP tools, rate limiting, and automated auth tests are still pending.
+See `.env.example`. `SUPABASE_SERVICE_ROLE_KEY` is server-only and must never use a `NEXT_PUBLIC_` prefix.

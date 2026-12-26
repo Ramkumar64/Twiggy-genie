@@ -63,20 +63,39 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function effectiveRules(value: unknown): CartRuleState {
-  if (!isRecord(value)) return { allergens: [] };
-  const allergens = Array.isArray(value.allergens)
-    ? value.allergens.filter((item): item is string =>
-        typeof item === "string" &&
-        SUPPORTED_ALLERGENS.includes(item as typeof SUPPORTED_ALLERGENS[number]))
-    : [];
+  if (!isRecord(value)) {
+    throw new OrderServiceError("Saved cart rules are invalid; start a fresh cart.", "INVALID_SAVED_RULES");
+  }
+
+  if (!Array.isArray(value.allergens) || !value.allergens.every((item) => typeof item === "string")) {
+    throw new OrderServiceError("Saved cart allergen rules are invalid.", "INVALID_SAVED_RULES");
+  }
+  const allergens = value.allergens.map((item) => item.trim().toLowerCase());
+  const invalidAllergens = allergens.filter((item) =>
+    !SUPPORTED_ALLERGENS.includes(item as typeof SUPPORTED_ALLERGENS[number]));
+  if (invalidAllergens.length) {
+    throw new OrderServiceError("Saved cart contains an unsupported allergen rule.", "INVALID_SAVED_RULES");
+  }
+
   const result: CartRuleState = { allergens: [...new Set(allergens)] };
-  if (typeof value.diet === "string" && SUPPORTED_DIETS.includes(value.diet as typeof SUPPORTED_DIETS[number])) {
+  if (value.diet !== undefined) {
+    if (typeof value.diet !== "string" ||
+        !SUPPORTED_DIETS.includes(value.diet as typeof SUPPORTED_DIETS[number])) {
+      throw new OrderServiceError("Saved cart diet rule is invalid.", "INVALID_SAVED_RULES");
+    }
     result.diet = value.diet;
   }
-  if (Number.isSafeInteger(value.budget) && (value.budget as number) > 0) {
+  if (value.budget !== undefined) {
+    if (!Number.isSafeInteger(value.budget) || (value.budget as number) <= 0) {
+      throw new OrderServiceError("Saved cart budget rule is invalid.", "INVALID_SAVED_RULES");
+    }
     result.budget = value.budget as number;
   }
-  if (Number.isInteger(value.maxEtaMinutes) && (value.maxEtaMinutes as number) > 0) {
+  if (value.maxEtaMinutes !== undefined) {
+    if (!Number.isInteger(value.maxEtaMinutes) ||
+        (value.maxEtaMinutes as number) < 1 || (value.maxEtaMinutes as number) > 240) {
+      throw new OrderServiceError("Saved cart ETA rule is invalid.", "INVALID_SAVED_RULES");
+    }
     result.maxEtaMinutes = value.maxEtaMinutes as number;
   }
   return result;

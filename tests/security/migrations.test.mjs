@@ -54,7 +54,9 @@ test("internal database functions are not executable by browser roles", () => {
 });
 
 test("restaurant catalog queries do not select untrusted restaurant descriptions", () => {
-  assert.doesNotMatch(catalogQueries, /.select([^\n]*description/i);
+  const selections = catalogQueries.split(".select(").slice(1).map((part) => part.split(")")[0]);
+  assert.ok(selections.length > 0);
+  assert.ok(selections.every((selection) => !selection.toLowerCase().includes("description")));
 });
 
 test("first-party Genie does not expose a model-callable place-order tool", () => {

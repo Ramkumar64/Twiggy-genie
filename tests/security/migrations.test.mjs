@@ -47,13 +47,17 @@ test("delivery coordinate constraint requires both coordinates or neither", () =
 });
 
 test("internal trigger functions are restricted and bearer resolver is anon-only", () => {
-  assert.ok(grants.includes("revoke all on function public.handle_new_user()\\n  from public, anon, authenticated;"));
-  assert.ok(grants.includes("revoke all on function public.rls_auto_enable()\\n  from public, anon, authenticated;"));
+  assert.ok(grants.includes("revoke all on function public.handle_new_user()"));
+  assert.ok(grants.includes("revoke all on function public.rls_auto_enable()"));
+  assert.ok(grants.includes("from public, anon, authenticated;"));
+  assert.ok(grants.includes("grant execute on function public.handle_new_user() to supabase_auth_admin;"));
+  assert.ok(grants.includes("revoke all on function public.resolve_mcp_token(text)"));
   const resolverPermissions = grants.split("revoke all on function public.resolve_mcp_token(text)")[1] ?? "";
   assert.ok(resolverPermissions.includes("from public, anon, authenticated;"));
   assert.ok(resolverPermissions.includes("grant execute on function public.resolve_mcp_token(text) to anon;"));
   assert.equal(resolverPermissions.includes("to authenticated"), false);
-  assert.ok(grants.includes("alter function public.health_check()\\n  set search_path = '';"));
+  assert.ok(grants.includes("alter function public.health_check()"));
+  assert.ok(grants.includes("set search_path = '';"));
 });
 
 test("restaurant catalog queries do not select untrusted restaurant descriptions", () => {

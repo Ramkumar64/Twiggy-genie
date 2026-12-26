@@ -1,11 +1,14 @@
 -- Twiggy Genie: commerce, delivery and security setup.
 -- Apply after the existing catalog/profile/MCP-token migrations and catalog seed.
--- Run once in Supabase SQL Editor, or apply the eight dated migrations using
+-- Run once in Supabase SQL Editor, or apply the nine dated migrations using
 -- the Supabase CLI. All changes run as a single transaction in this script.
 
 begin;
 
-\n-- ===== supabase/migrations/20261227000100_create_commerce.sql =====\n\n-- Twiggy Genie commerce and delivery foundation.
+
+-- ===== supabase/migrations/20261227000100_create_commerce.sql =====
+
+-- Twiggy Genie commerce and delivery foundation.
 -- Apply after the catalog, profiles, and MCP token migrations.
 
 alter table public.profiles
@@ -296,7 +299,11 @@ grant execute on function public.place_order_with_confirmation(uuid, uuid, text,
   to service_role;
 grant execute on function public.cancel_my_order(uuid, uuid)
   to service_role;
-\n\n-- ===== supabase/migrations/20261227000200_harden_delivery_coordinates.sql =====\n\n-- Tighten the delivery coordinate pair constraint for all-or-none values.
+
+
+-- ===== supabase/migrations/20261227000200_harden_delivery_coordinates.sql =====
+
+-- Tighten the delivery coordinate pair constraint for all-or-none values.
 alter table public.profiles
   drop constraint if exists profiles_delivery_coordinates_check;
 alter table public.profiles
@@ -308,7 +315,11 @@ alter table public.profiles
       and delivery_lat between -90 and 90
       and delivery_lng between -180 and 180)
   );
-\n\n-- ===== supabase/migrations/20261227000300_add_mcp_rate_limit.sql =====\n\n-- Per-user fixed-window MCP rate limiter.
+
+
+-- ===== supabase/migrations/20261227000300_add_mcp_rate_limit.sql =====
+
+-- Per-user fixed-window MCP rate limiter.
 create table if not exists public.mcp_rate_limit_windows (
   user_id uuid not null references auth.users(id) on delete cascade,
   window_started_at timestamptz not null,
@@ -371,7 +382,11 @@ revoke all on function public.consume_mcp_rate_limit(uuid, integer, integer)
   from public, anon, authenticated;
 grant execute on function public.consume_mcp_rate_limit(uuid, integer, integer)
   to service_role;
-\n\n-- ===== supabase/migrations/20261227000400_validate_order_snapshot_in_transaction.sql =====\n\n-- Bind final order placement to the exact saved profile and cart-rule snapshot.
+
+
+-- ===== supabase/migrations/20261227000400_validate_order_snapshot_in_transaction.sql =====
+
+-- Bind final order placement to the exact saved profile and cart-rule snapshot.
 -- Re-evaluate core food-safety and budget rules inside the placement transaction.
 
 alter table public.order_confirmations
@@ -621,7 +636,11 @@ revoke all on function public.place_order_with_confirmation(uuid, uuid, text, te
   from public, anon, authenticated;
 grant execute on function public.place_order_with_confirmation(uuid, uuid, text, text, integer)
   to service_role;
-\n\n-- ===== supabase/migrations/20261227000500_add_commerce_fk_indexes.sql =====\n\n-- Cover foreign-key lookups used by cart/order lifecycle and rate-limit cleanup.
+
+
+-- ===== supabase/migrations/20261227000500_add_commerce_fk_indexes.sql =====
+
+-- Cover foreign-key lookups used by cart/order lifecycle and rate-limit cleanup.
 create index if not exists cart_items_dish_id_idx
   on public.cart_items(dish_id);
 
@@ -639,7 +658,11 @@ create index if not exists orders_cart_id_idx
 
 create index if not exists mcp_rate_limit_windows_started_idx
   on public.mcp_rate_limit_windows(window_started_at);
-\n\n-- ===== supabase/migrations/20261227000600_restrict_internal_function_execution.sql =====\n\n-- Limit internal trigger/RPC entry points to the roles that need them.
+
+
+-- ===== supabase/migrations/20261227000600_restrict_internal_function_execution.sql =====
+
+-- Limit internal trigger/RPC entry points to the roles that need them.
 -- The token resolver remains callable by anon because the MCP handshake uses
 -- the publishable key without a logged-in Supabase user; authenticated clients
 -- do not need to call it directly.
@@ -657,7 +680,11 @@ grant execute on function public.resolve_mcp_token(text) to anon;
 
 alter function public.health_check()
   set search_path = '';
-\n\n-- ===== supabase/migrations/20261227000700_tighten_order_snapshot_validation.sql =====\n\ncreate or replace function public.place_order_with_confirmation(
+
+
+-- ===== supabase/migrations/20261227000700_tighten_order_snapshot_validation.sql =====
+
+create or replace function public.place_order_with_confirmation(
   p_user_id uuid,
   p_confirmation_id uuid,
   p_rules_hash text,
@@ -900,7 +927,11 @@ revoke all on function public.place_order_with_confirmation(uuid, uuid, text, te
   from public, anon, authenticated;
 grant execute on function public.place_order_with_confirmation(uuid, uuid, text, text, integer)
   to service_role;
-\n\n-- ===== supabase/migrations/20261227000800_reject_mutations_on_placed_cart.sql =====\n\n-- Prevent cart items from being added/changed/deleted after checkout locks and places a cart.
+
+
+-- ===== supabase/migrations/20261227000800_reject_mutations_on_placed_cart.sql =====
+
+-- Prevent cart items from being added/changed/deleted after checkout locks and places a cart.
 -- The AFTER trigger must update exactly one active cart; otherwise the item mutation rolls back.
 
 create or replace function public.bump_cart_version()
@@ -932,6 +963,295 @@ begin
   return new;
 end;
 $$;
+
+
+-- ===== supabase/migrations/20261227000900_atomic_cart_and_high_value_ack.sql =====
+
+-- Atomic cart mutation/rule persistence and snapshot-bound high-value acknowledgement.
+-- All RPCs are server-only and use the same cart/profile lock order as placement.
+
+create or replace function public.validate_twiggy_cart_rules(p_rules jsonb)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+begin
+  if p_rules is null or jsonb_typeof(p_rules) is distinct from 'object' then
+    return false;
+  end if;
+
+  if (p_rules - 'diet' - 'allergens' - 'budget' - 'maxEtaMinutes') <> '{}'::jsonb then
+    return false;
+  end if;
+
+  if jsonb_typeof(p_rules->'allergens') is distinct from 'array' then
+    return false;
+  end if;
+
+  if exists (
+    select 1
+    from jsonb_array_elements(p_rules->'allergens') as a(value)
+    where jsonb_typeof(a.value) is distinct from 'string'
+       or (a.value #>> '{}') not in ('dairy','egg','gluten','peanut','shellfish','soy','tree_nut')
+  ) then
+    return false;
+  end if;
+
+  if p_rules ? 'diet' and (
+    jsonb_typeof(p_rules->'diet') is distinct from 'string'
+    or p_rules->>'diet' not in ('veg','jain','eggetarian','nonveg')
+  ) then
+    return false;
+  end if;
+
+  if p_rules ? 'budget' and (
+    jsonb_typeof(p_rules->'budget') is distinct from 'number'
+    or (p_rules->>'budget') !~ '^[1-9][0-9]*$'
+    or (p_rules->>'budget')::numeric > 2147483647
+  ) then
+    return false;
+  end if;
+
+  if p_rules ? 'maxEtaMinutes' and (
+    jsonb_typeof(p_rules->'maxEtaMinutes') is distinct from 'number'
+    or (p_rules->>'maxEtaMinutes') !~ '^[1-9][0-9]*$'
+    or (p_rules->>'maxEtaMinutes')::integer not between 1 and 240
+  ) then
+    return false;
+  end if;
+
+  return true;
+exception when others then
+  return false;
+end;
+$$;
+
+create or replace function public.upsert_cart_item_with_rules(
+  p_user_id uuid,
+  p_cart_id uuid,
+  p_expected_version bigint,
+  p_dish_id text,
+  p_quantity integer,
+  p_rules jsonb
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_cart public.carts%rowtype;
+  v_city text;
+  v_version bigint;
+  v_item_count integer;
+begin
+  if p_user_id is null or p_cart_id is null or p_expected_version is null
+     or p_dish_id is null or p_dish_id !~ '^D[0-9]{4}$'
+     or p_quantity is null or p_quantity not between 1 and 20
+     or not public.validate_twiggy_cart_rules(p_rules) then
+    raise exception 'Invalid cart mutation request.' using errcode = '22023';
+  end if;
+
+  select * into v_cart
+  from public.carts
+  where id = p_cart_id and user_id = p_user_id and status = 'active'
+  for update;
+
+  if not found then
+    raise exception 'Active cart not found.' using errcode = 'P0002';
+  end if;
+  if v_cart.version <> p_expected_version then
+    raise exception 'Cart changed while the item was being added. Retry against the latest cart.'
+      using errcode = '40001';
+  end if;
+
+  select city into v_city from public.profiles where id = p_user_id;
+  if v_city is null then
+    raise exception 'Food profile not found.' using errcode = 'P0002';
+  end if;
+
+  perform 1
+  from public.dishes d
+  join public.restaurants r on r.id = d.restaurant_id
+  where d.id = p_dish_id and r.city = v_city and r.is_open is true;
+
+  if not found then
+    raise exception 'Dish or restaurant is unavailable in your selected city.'
+      using errcode = '22023';
+  end if;
+
+  update public.carts
+  set rules = p_rules, updated_at = clock_timestamp()
+  where id = p_cart_id and user_id = p_user_id and status = 'active';
+
+  insert into public.cart_items(cart_id, dish_id, quantity)
+  values (p_cart_id, p_dish_id, p_quantity)
+  on conflict (cart_id, dish_id)
+  do update set quantity = excluded.quantity, updated_at = clock_timestamp();
+
+  -- The cart_items trigger increments the version in this same transaction.
+  select version into v_version from public.carts where id = p_cart_id;
+  select count(*) into v_item_count from public.cart_items where cart_id = p_cart_id;
+
+  return jsonb_build_object(
+    'cartVersion', v_version,
+    'itemCount', v_item_count,
+    'quantity', p_quantity
+  );
+end;
+$$;
+
+create or replace function public.save_cart_rules(
+  p_user_id uuid,
+  p_cart_id uuid,
+  p_expected_version bigint,
+  p_rules jsonb
+)
+returns bigint
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_cart public.carts%rowtype;
+  v_version bigint;
+begin
+  if p_user_id is null or p_cart_id is null or p_expected_version is null
+     or not public.validate_twiggy_cart_rules(p_rules) then
+    raise exception 'Invalid cart rules request.' using errcode = '22023';
+  end if;
+
+  select * into v_cart
+  from public.carts
+  where id = p_cart_id and user_id = p_user_id and status = 'active'
+  for update;
+
+  if not found then
+    raise exception 'Active cart not found.' using errcode = 'P0002';
+  end if;
+  if v_cart.version <> p_expected_version then
+    raise exception 'Cart changed while the order was being previewed. Preview again.'
+      using errcode = '40001';
+  end if;
+
+  update public.carts
+  set rules = p_rules,
+      version = version + 1,
+      updated_at = clock_timestamp()
+  where id = p_cart_id and user_id = p_user_id and status = 'active'
+  returning version into v_version;
+
+  return v_version;
+end;
+$$;
+
+create or replace function public.acknowledge_high_value_confirmation(
+  p_user_id uuid,
+  p_acknowledgement_id uuid
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_confirmation public.order_confirmations%rowtype;
+  v_cart public.carts%rowtype;
+  v_profile public.profiles%rowtype;
+  v_total bigint;
+  v_item_count bigint;
+begin
+  if p_user_id is null or p_acknowledgement_id is null then
+    raise exception 'Invalid high-value acknowledgement.' using errcode = '22023';
+  end if;
+
+  select * into v_confirmation
+  from public.order_confirmations
+  where id = p_acknowledgement_id and user_id = p_user_id
+  for update;
+
+  if not found or v_confirmation.used_at is not null
+     or v_confirmation.expires_at <= clock_timestamp() then
+    raise exception 'Acknowledgement preview is invalid or expired.' using errcode = 'P0002';
+  end if;
+
+  select * into v_cart
+  from public.carts
+  where id = v_confirmation.cart_id
+    and user_id = p_user_id
+    and status = 'active'
+  for update;
+
+  if not found or v_cart.version <> v_confirmation.cart_version then
+    raise exception 'Cart changed after the high-value preview. Preview it again.'
+      using errcode = '40001';
+  end if;
+
+  if v_confirmation.rules_snapshot is distinct from v_cart.rules then
+    raise exception 'Cart rules changed after the high-value preview. Preview it again.'
+      using errcode = '40001';
+  end if;
+
+  select * into v_profile
+  from public.profiles
+  where id = p_user_id
+  for share;
+
+  if not found or v_confirmation.profile_snapshot is distinct from jsonb_build_object(
+    'city', v_profile.city,
+    'diet', v_profile.diet,
+    'allergens', v_profile.allergens,
+    'budget', v_profile.budget,
+    'delivery_address', v_profile.delivery_address,
+    'delivery_lat', v_profile.delivery_lat,
+    'delivery_lng', v_profile.delivery_lng
+  ) then
+    raise exception 'Food profile or delivery location changed after preview. Preview again.'
+      using errcode = '40001';
+  end if;
+
+  select coalesce(sum(d.price::bigint * ci.quantity::bigint), 0), count(*)
+  into v_total, v_item_count
+  from public.cart_items ci
+  join public.dishes d on d.id = ci.dish_id
+  where ci.cart_id = v_cart.id;
+
+  if v_item_count = 0 or v_total <> v_confirmation.total
+     or v_total <= 2000 then
+    raise exception 'The order no longer matches the high-value preview. Preview again.'
+      using errcode = '40001';
+  end if;
+
+  update public.order_confirmations
+  set high_value_acknowledged = true
+  where id = v_confirmation.id and user_id = p_user_id and used_at is null;
+
+  return jsonb_build_object(
+    'confirmationId', v_confirmation.id,
+    'total', v_confirmation.total,
+    'etaMinutes', v_confirmation.eta_minutes,
+    'expiresAt', v_confirmation.expires_at,
+    'acknowledged', true
+  );
+end;
+$$;
+
+revoke all on function public.validate_twiggy_cart_rules(jsonb) from public, anon, authenticated;
+revoke all on function public.upsert_cart_item_with_rules(uuid, uuid, bigint, text, integer, jsonb)
+  from public, anon, authenticated;
+revoke all on function public.save_cart_rules(uuid, uuid, bigint, jsonb)
+  from public, anon, authenticated;
+revoke all on function public.acknowledge_high_value_confirmation(uuid, uuid)
+  from public, anon, authenticated;
+
+grant execute on function public.validate_twiggy_cart_rules(jsonb) to service_role;
+grant execute on function public.upsert_cart_item_with_rules(uuid, uuid, bigint, text, integer, jsonb)
+  to service_role;
+grant execute on function public.save_cart_rules(uuid, uuid, bigint, jsonb)
+  to service_role;
+grant execute on function public.acknowledge_high_value_confirmation(uuid, uuid)
+  to service_role;
 
 
 commit;

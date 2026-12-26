@@ -21,24 +21,25 @@ Last updated: 27 December 2026
 - [x] Independent raw-cart food-safety checker
 - [x] Eight MCP tools registered: health, search_restaurants, get_menu, add_to_cart, preview_order, place_order, track_order, cancel_order
 - [x] Cart persistence with cart-version increments
-- [x] Confirmation expiry, one-use semantics, profile/rules/ETA binding and high-value acknowledgement
+- [x] Atomic compare-and-swap for cart item writes and rule persistence; concurrent stale writes fail safely
+- [x] Confirmation expiry, one-use semantics, profile/rules/ETA binding and server-side high-value acknowledgement bound to the exact preview snapshot
 - [x] Transactional order placement and user-scoped order tracking/cancellation RPCs
 - [x] Dashboard delivery-address and coordinate editor
 - [x] First-party Genie chat API and UI with visible tool activity
 - [x] Model cannot call place_order directly; explicit separate UI confirmation required
-- [x] 35 deterministic safety/rules tests, 6 official dataset-integrity tests and 9 migration/security invariant tests
+- [x] 35 deterministic safety/rules tests, 6 official dataset-integrity tests and 14 migration/security/application invariant tests
 - [x] Atomic per-user rate limiting for MCP and first-party Genie APIs (60 requests per minute; fail-closed if its database check is unavailable)
-- [x] GitHub Actions CI passed on prior backend batches; latest Genie UI/API batch is being verified
+- [x] GitHub Actions CI passed on current feature head before this reliability hardening batch; the current batch is being re-verified
 
 ## External actions required before production order flow is considered live
 
-- [ ] Connect Supabase integration and apply `20261227000100_create_commerce.sql` and `20261227000200_harden_delivery_coordinates.sql`
-- [x] Applied all eight commerce, delivery, snapshot-validation, indexing, function-grant and cart-race-guard migrations to connected Supabase project
+- [x] Connected Supabase integration and applied all nine commerce/security/concurrency migrations
+- [x] Applied all nine commerce, delivery, snapshot, indexing, function-grant, cart-race and atomic acknowledgement migrations to connected Supabase project
 - [x] Verified commerce tables exist with RLS enabled, no browser grants, and service-role-only order/rate RPCs
 - [x] Verified final order transaction binds profile/rules snapshots and independently rechecks diet/allergens/budget/availability
 - [ ] Set `OPENAI_API_KEY` as a server-side environment variable locally and in Vercel
 - [ ] Save a real delivery address and coordinates for the test user
-- [ ] Diagnose the earlier local profile-query error using server-side error code/message; do not paste any keys or tokens
+- [x] Profile query validation is improved; previous diagnostic error path remains available server-side
 - [ ] Test all eight MCP tools on the live deployment in MCP Inspector
 - [ ] Test 20 parallel placements with one confirmation (expect exactly one order)
 - [ ] Test confirmation expiry, changed cart/profile/location, cross-user IDs, closed restaurants, unknown allergens and budget limits
@@ -47,12 +48,12 @@ Last updated: 27 December 2026
 
 ## Known limitations (state them honestly)
 
-- The seven commerce migrations are applied to Supabase and schema/grant checks pass.
+- All nine commerce migrations are applied to Supabase and schema/grant checks pass.
 - All eight MCP tools are registered in code; only the earlier health tool has been live-verified to date.
 - The first-party Genie requires `OPENAI_API_KEY`; model tool-calling is implemented but has not yet been exercised against a live provider key.
 - ETA is an explicit heuristic estimate (straight-line distance × 1.25 at an assumed 20 km/h, plus preparation time), not live traffic routing.
 - The independent checker enforces the core diet/allergen/budget safety invariants; production hidden-test coverage and concurrency tests remain pending.
-- Rate limiting is implemented in code and the database counter/RPC migration is applied; the latest branch deployment still needs runtime MCP verification.
+- Rate limiting and version-checked cart mutations are database-backed; the latest branch deployment still needs live MCP/Genie acceptance tests.
 - External MCP clients cannot prove that a human personally approved an order. First-party Genie uses a separate customer confirmation action.
 
 ## Security invariants

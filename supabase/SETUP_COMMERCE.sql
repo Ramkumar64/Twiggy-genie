@@ -1,14 +1,11 @@
 -- Twiggy Genie: commerce, delivery and security setup.
 -- Apply after the existing catalog/profile/MCP-token migrations and catalog seed.
--- Run once in Supabase SQL Editor, or apply the seven dated migrations using
+-- Run once in Supabase SQL Editor, or apply the eight dated migrations using
 -- the Supabase CLI. All changes run as a single transaction in this script.
 
 begin;
 
-
--- ===== supabase/migrations/20261227000100_create_commerce.sql =====
-
--- Twiggy Genie commerce and delivery foundation.
+\n-- ===== supabase/migrations/20261227000100_create_commerce.sql =====\n\n-- Twiggy Genie commerce and delivery foundation.
 -- Apply after the catalog, profiles, and MCP token migrations.
 
 alter table public.profiles
@@ -299,11 +296,7 @@ grant execute on function public.place_order_with_confirmation(uuid, uuid, text,
   to service_role;
 grant execute on function public.cancel_my_order(uuid, uuid)
   to service_role;
-
-
--- ===== supabase/migrations/20261227000200_harden_delivery_coordinates.sql =====
-
--- Tighten the delivery coordinate pair constraint for all-or-none values.
+\n\n-- ===== supabase/migrations/20261227000200_harden_delivery_coordinates.sql =====\n\n-- Tighten the delivery coordinate pair constraint for all-or-none values.
 alter table public.profiles
   drop constraint if exists profiles_delivery_coordinates_check;
 alter table public.profiles
@@ -315,11 +308,7 @@ alter table public.profiles
       and delivery_lat between -90 and 90
       and delivery_lng between -180 and 180)
   );
-
-
--- ===== supabase/migrations/20261227000300_add_mcp_rate_limit.sql =====
-
--- Per-user fixed-window MCP rate limiter.
+\n\n-- ===== supabase/migrations/20261227000300_add_mcp_rate_limit.sql =====\n\n-- Per-user fixed-window MCP rate limiter.
 create table if not exists public.mcp_rate_limit_windows (
   user_id uuid not null references auth.users(id) on delete cascade,
   window_started_at timestamptz not null,
@@ -382,11 +371,7 @@ revoke all on function public.consume_mcp_rate_limit(uuid, integer, integer)
   from public, anon, authenticated;
 grant execute on function public.consume_mcp_rate_limit(uuid, integer, integer)
   to service_role;
-
-
--- ===== supabase/migrations/20261227000400_validate_order_snapshot_in_transaction.sql =====
-
--- Bind final order placement to the exact saved profile and cart-rule snapshot.
+\n\n-- ===== supabase/migrations/20261227000400_validate_order_snapshot_in_transaction.sql =====\n\n-- Bind final order placement to the exact saved profile and cart-rule snapshot.
 -- Re-evaluate core food-safety and budget rules inside the placement transaction.
 
 alter table public.order_confirmations
@@ -636,11 +621,7 @@ revoke all on function public.place_order_with_confirmation(uuid, uuid, text, te
   from public, anon, authenticated;
 grant execute on function public.place_order_with_confirmation(uuid, uuid, text, text, integer)
   to service_role;
-
-
--- ===== supabase/migrations/20261227000500_add_commerce_fk_indexes.sql =====
-
--- Cover foreign-key lookups used by cart/order lifecycle and rate-limit cleanup.
+\n\n-- ===== supabase/migrations/20261227000500_add_commerce_fk_indexes.sql =====\n\n-- Cover foreign-key lookups used by cart/order lifecycle and rate-limit cleanup.
 create index if not exists cart_items_dish_id_idx
   on public.cart_items(dish_id);
 
@@ -658,11 +639,7 @@ create index if not exists orders_cart_id_idx
 
 create index if not exists mcp_rate_limit_windows_started_idx
   on public.mcp_rate_limit_windows(window_started_at);
-
-
--- ===== supabase/migrations/20261227000600_restrict_internal_function_execution.sql =====
-
--- Limit internal trigger/RPC entry points to the roles that need them.
+\n\n-- ===== supabase/migrations/20261227000600_restrict_internal_function_execution.sql =====\n\n-- Limit internal trigger/RPC entry points to the roles that need them.
 -- The token resolver remains callable by anon because the MCP handshake uses
 -- the publishable key without a logged-in Supabase user; authenticated clients
 -- do not need to call it directly.
@@ -680,11 +657,7 @@ grant execute on function public.resolve_mcp_token(text) to anon;
 
 alter function public.health_check()
   set search_path = '';
-
-
--- ===== supabase/migrations/20261227000700_tighten_order_snapshot_validation.sql =====
-
-create or replace function public.place_order_with_confirmation(
+\n\n-- ===== supabase/migrations/20261227000700_tighten_order_snapshot_validation.sql =====\n\ncreate or replace function public.place_order_with_confirmation(
   p_user_id uuid,
   p_confirmation_id uuid,
   p_rules_hash text,
@@ -927,6 +900,38 @@ revoke all on function public.place_order_with_confirmation(uuid, uuid, text, te
   from public, anon, authenticated;
 grant execute on function public.place_order_with_confirmation(uuid, uuid, text, text, integer)
   to service_role;
+\n\n-- ===== supabase/migrations/20261227000800_reject_mutations_on_placed_cart.sql =====\n\n-- Prevent cart items from being added/changed/deleted after checkout locks and places a cart.
+-- The AFTER trigger must update exactly one active cart; otherwise the item mutation rolls back.
+
+create or replace function public.bump_cart_version()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_cart_id uuid;
+  v_updated integer;
+begin
+  if tg_op = 'DELETE' then
+    v_cart_id := old.cart_id;
+  else
+    v_cart_id := new.cart_id;
+  end if;
+
+  update public.carts
+  set version = version + 1, updated_at = clock_timestamp()
+  where id = v_cart_id and status = 'active';
+
+  get diagnostics v_updated = row_count;
+  if v_updated <> 1 then
+    raise exception 'Cart is no longer active; its items cannot be changed.'
+      using errcode = '55000';
+  end if;
+
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end;
+$$;
 
 
 commit;

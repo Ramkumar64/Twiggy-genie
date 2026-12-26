@@ -118,7 +118,7 @@ async function executeTool(userId: string, name: string, rawArgs: string) {
         budget: z.number().int().positive().optional(),
         maxEtaMinutes: z.number().int().min(1).max(240).optional(),
       }).parse(args);
-      return await previewOrder(userId, value);
+      return await previewOrder(userId, value, { createHighValueChallenge: true });
     }
     return { error: "Unknown tool." };
   } catch (error) {
@@ -144,9 +144,27 @@ export async function POST(request: Request) {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return Response.json({ error: "Genie AI is not configured yet. Add OPENAI_API_KEY to the server environment." }, { status: 503 });
 
-  const body = await request.json().catch(() => null);
+  const rawBody = await request.text().catch(() => "");
+  if (rawBody.length > 80_000) return Response.json({ error: "Chat request is too large." }, { status: 413 });
+  let body: unknown = null;
+  try { body = JSON.parse(rawBody); } catch { /* handled by schema validation */ }
   const parsed = requestSchema.safeParse(body);
   if (!parsed.success) return Response.json({ error: "Invalid chat request." }, { status: 400 });
+
+  const streamAbort = new AbortController();
+  let streamCancelled = false;
+  request.signal.addEventListener("abort", () => {
+    streamCancelled = true;
+    streamAbort.abort();
+  }, { once: true });
+  const emit = (controller: ReadableStreamDefaultController<Uint8Array>, payload: unknown) => {
+    if (streamCancelled || streamAbort.signal.aborted) return;
+    try { sse(controller, payload); }
+    catch {
+      streamCancelled = true;
+      streamAbort.abort();
+    }
+  };
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -184,21 +202,23 @@ export async function POST(request: Request) {
                 tools: toolDefinitions,
                 tool_choice: "auto",
                 temperature: 0.2,
+                max_tokens: 700,
+                parallel_tool_calls: false,
               }),
-              signal: AbortSignal.timeout(45000),
+              signal: AbortSignal.any([streamAbort.signal, AbortSignal.timeout(30_000)]),
             });
 
             if (!response.ok) {
               const text = await response.text();
               console.error("Genie model request failed:", { status: response.status, message: text.slice(0, 300) });
-              sse(controller, { type: "error", message: "Genie could not reach its AI provider. Please try again." });
+              emit(controller, { type: "error", message: "Genie could not reach its AI provider. Please try again." });
               return;
             }
 
             const completion = await response.json();
             const assistant = completion.choices?.[0]?.message;
             if (!assistant) {
-              sse(controller, { type: "error", message: "Genie received an empty AI response." });
+              emit(controller, { type: "error", message: "Genie received an empty AI response." });
               return;
             }
 
@@ -207,9 +227,9 @@ export async function POST(request: Request) {
               for (const call of assistant.tool_calls) {
                 const name = call.function?.name;
                 const args = call.function?.arguments ?? "{}";
-                sse(controller, { type: "tool_start", name });
+                emit(controller, { type: "tool_start", name });
                 const result = await executeTool(user.id, name, args);
-                sse(controller, { type: "tool_result", name, result });
+                emit(controller, { type: "tool_result", name, result });
                 messages.push({
                   role: "tool",
                   tool_call_id: call.id,
@@ -224,21 +244,27 @@ export async function POST(request: Request) {
               : "I couldn't form a response. Please try rephrasing.";
             const chunks = content.match(/.{1,48}(?:\s|$)/g) ?? [content];
             for (const chunk of chunks) {
-              sse(controller, { type: "message_delta", text: chunk });
+              emit(controller, { type: "message_delta", text: chunk });
             }
-            sse(controller, { type: "message_done" });
+            emit(controller, { type: "message_done" });
             return;
           }
 
-          sse(controller, { type: "message_delta", text: "I reached the tool-call limit for this turn. Please narrow your request and try again." });
-          sse(controller, { type: "message_done" });
+          emit(controller, { type: "message_delta", text: "I reached the tool-call limit for this turn. Please narrow your request and try again." });
+          emit(controller, { type: "message_done" });
         } catch (error) {
-          console.error("Genie request failed:", error);
-          sse(controller, { type: "error", message: "Genie encountered an unexpected error. Please try again." });
+          if (!streamAbort.signal.aborted) {
+            console.error("Genie request failed:", error);
+            emit(controller, { type: "error", message: "Genie encountered an unexpected error. Please try again." });
+          }
         } finally {
-          controller.close();
+          if (!streamCancelled && !streamAbort.signal.aborted) controller.close();
         }
       })();
+    },
+    cancel() {
+      streamCancelled = true;
+      streamAbort.abort();
     },
   });
 

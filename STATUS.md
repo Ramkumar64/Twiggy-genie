@@ -78,3 +78,13 @@
 - [ ] Verify missing, invalid, revoked and expired token rejection.
 - [ ] Verify successful MCP Inspector connection and `health` invocation.
 - [ ] Add rate limiting and automated authentication tests.
+
+### B2 Live Verification Update (2026-12-26)
+
+- Production MCP endpoint: `https://twiggy-food-agent.vercel.app/api/mcp`.
+- Missing bearer token rejected with HTTP 401.
+- Invalid bearer token rejected with HTTP 401.
+- Valid bearer token accepted; MCP initialize returned HTTP 200.
+- `tools/list` returned HTTP 200 and advertised the `health` tool.
+- `tools/call` executed `health` successfully and returned the expected healthy message.
+- Remaining MCP tools, rate limiting, and automated auth tests are still pending.

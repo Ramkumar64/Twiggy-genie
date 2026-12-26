@@ -101,3 +101,7 @@ GET /api/health
 - The MCP endpoint passes verified authentication context to the MCP handler.
 - The initial `health` tool confirms authenticated transport connectivity without exposing user data.
 - Remaining hardening: rate limiting, automated auth tests and live transport verification.
+
+### B2 Production Verification
+
+The deployed MCP endpoint successfully validates bearer tokens and supports initialization, tool discovery, and execution of the authenticated `health` tool. Missing and invalid credentials return HTTP 401. The health tool returns the expected success message. Other business tools and rate limiting remain future work.

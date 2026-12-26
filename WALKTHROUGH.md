@@ -113,3 +113,16 @@ Answer: The database stores only SHA-256 hashes of high-entropy random tokens. T
 
 ### Next
 Deploy the endpoint and test missing, invalid, valid, revoked and expired credentials.
+
+### B2 Judge Walkthrough Update
+
+**Verified decision:** Opaque random bearer tokens are stored only as SHA-256 hashes. The live endpoint verifies tokens before passing authenticated context to the MCP server.
+
+**Rejected alternative:** Storing plaintext tokens in the database would expose reusable credentials if the database were compromised.
+
+**Verified behavior:** Missing and invalid tokens are rejected; a valid token can initialize the MCP session, discover tools, and execute the health tool.
+
+**Known limitations:** Only the health tool is currently registered. Rate limiting and automated authentication tests remain pending. External MCP clients cannot prove that a human personally approved an order.
+
+**Likely judge question:** How do you prove the caller is authenticated?  
+**Answer:** The endpoint validates the bearer token against its SHA-256 hash in Supabase, checks revocation and expiry, and passes the resolved user identity into the MCP request context.

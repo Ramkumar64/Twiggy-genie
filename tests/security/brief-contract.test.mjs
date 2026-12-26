@@ -58,6 +58,11 @@ test("simulator implements the full lifecycle and scopes transitions to the owne
   assert.ok(deterministicLifecycle.includes("when 'out_for_delivery' then 'delivered'"));
 });
 
+test("end-to-end evaluator fails closed when cart allergen metadata is missing or malformed", () => {
+  assert.match(read("../../scripts/run-evals.mjs"), /Array\.isArray\(item\.allergens\)/);
+  assert.match(read("../../scripts/run-evals.mjs"), /typeof allergen === "string"/);
+});
+
 test("Genie previews after successful cart additions and cannot place orders from model calls", () => {
   assert.match(genie, /name: "view_cart"/);
   assert.match(genie, /if \(cartChanged\)/);

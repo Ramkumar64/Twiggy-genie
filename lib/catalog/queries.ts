@@ -158,7 +158,7 @@ export async function getMenuForUser(
   const { data: restaurant, error: restaurantError } = await adminSupabase
     .from("restaurants")
     .select("id, name, city, cuisine, rating, open_hours, is_open, price_band")
-    .eq("id", restaurantId).eq("city", profile.city).maybeSingle();
+    .eq("id", restaurantId).maybeSingle();
   if (restaurantError) {
     console.error("MCP restaurant lookup failed:", { code: restaurantError.code, message: restaurantError.message });
     throw new CatalogError("Restaurant lookup is temporarily unavailable.", "RESTAURANT_QUERY_FAILED");

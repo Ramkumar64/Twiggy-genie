@@ -270,9 +270,30 @@ function rulesFingerprint(rules: CartRuleState, profile: FoodProfile): string {
   return createHash("sha256").update(JSON.stringify(stable)).digest("hex");
 }
 
-async function persistRules(cartId: string, rules: CartRuleState): Promise<void> {
-  const { error } = await adminSupabase.from("carts").update({ rules }).eq("id", cartId);
-  if (error) throw new OrderServiceError("Could not save the cart's food rules.", "CART_RULES_SAVE_FAILED");
+async function persistRules(
+  userId: string,
+  cartId: string,
+  expectedVersion: number,
+  rules: CartRuleState,
+): Promise<number> {
+  const { data, error } = await adminSupabase.rpc("save_cart_rules", {
+    p_user_id: userId,
+    p_cart_id: cartId,
+    p_expected_version: expectedVersion,
+    p_rules: rules,
+  });
+  if (error) {
+    if (error.code === "40001") {
+      throw new OrderServiceError("Your cart changed during preview. Please preview it again.", "CART_CHANGED");
+    }
+    console.error("Cart rule save failed:", { code: error.code, message: error.message });
+    throw new OrderServiceError("Could not save the cart's food rules.", "CART_RULES_SAVE_FAILED");
+  }
+  const version = Number(data);
+  if (!Number.isSafeInteger(version) || version < expectedVersion + 1) {
+    throw new OrderServiceError("Cart version could not be verified.", "CART_VERSION_INVALID");
+  }
+  return version;
 }
 
 function checkCart(profile: FoodProfile, rows: CartRow[], rules: CartRuleState) {
@@ -349,20 +370,30 @@ export async function addToCart(
     throw new OrderServiceError("The cart failed an independent food-safety check.", "INDEPENDENT_SAFETY_REJECTED");
   }
 
-  const { error: writeError } = await adminSupabase.from("cart_items").upsert({
-    cart_id: cart.id,
-    dish_id: dish.id,
-    quantity,
-  }, { onConflict: "cart_id,dish_id" });
+  const { data: mutation, error: writeError } = await adminSupabase.rpc("upsert_cart_item_with_rules", {
+    p_user_id: userId,
+    p_cart_id: cart.id,
+    p_expected_version: cart.version,
+    p_dish_id: dish.id,
+    p_quantity: quantity,
+    p_rules: rules,
+  });
   if (writeError) {
-    console.error("MCP cart item write failed:", { code: writeError.code, message: writeError.message });
+    if (writeError.code === "40001") {
+      throw new OrderServiceError("Your cart changed while this item was being added. Please retry the add.", "CART_CHANGED");
+    }
+    console.error("Atomic cart item write failed:", { code: writeError.code, message: writeError.message });
     throw new OrderServiceError("Could not update your cart.", "CART_WRITE_FAILED");
   }
-  await persistRules(cart.id, rules);
+  const mutationResult = mutation as { cartVersion?: number; itemCount?: number } | null;
+  if (!mutationResult || !Number.isSafeInteger(mutationResult.cartVersion) ||
+      !Number.isSafeInteger(mutationResult.itemCount)) {
+    throw new OrderServiceError("The cart update could not be verified.", "CART_WRITE_UNVERIFIED");
+  }
 
   return {
     cartId: cart.id,
-    itemCount: proposed.length,
+    itemCount: mutationResult.itemCount,
     total: check.total,
     item: { dishId: dish.id, name: dish.name, quantity },
     effectiveRules: rules,
@@ -372,6 +403,7 @@ export async function addToCart(
 export async function previewOrder(
   userId: string,
   request: RequestedRules & { acknowledgeHighValue?: boolean } = {},
+  options: { createHighValueChallenge?: boolean } = {},
 ) {
   const profile = await getUserFoodProfile(userId);
   const cart = await getOrCreateCart(userId);
@@ -395,28 +427,51 @@ export async function previewOrder(
     return { allowed: false, reasons: ["Delivery ETA is unavailable for one or more cart items."], total: check.total };
   }
 
-  await persistRules(cart.id, rules);
+  const cartVersion = await persistRules(userId, cart.id, cart.version, rules);
 
   const etaMinutes = Math.max(...rows.map((row) => row.etaMinutes ?? 0));
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
   if (check.needsHighValueAcknowledgement && request.acknowledgeHighValue !== true) {
+    let acknowledgementId: string | null = null;
+    if (options.createHighValueChallenge === true) {
+      acknowledgementId = randomUUID();
+      const { error: challengeError } = await adminSupabase.from("order_confirmations").insert({
+        id: acknowledgementId,
+        user_id: userId,
+        cart_id: cart.id,
+        cart_version: cartVersion,
+        total: check.total,
+        rules_hash: rulesFingerprint(rules, profile),
+        rules_snapshot: rules,
+        profile_snapshot: profileSnapshot(profile),
+        eta_minutes: etaMinutes,
+        high_value_acknowledged: false,
+        expires_at: expiresAt,
+      });
+      if (challengeError) {
+        console.error("High-value acknowledgement challenge failed:", { code: challengeError.code, message: challengeError.message });
+        throw new OrderServiceError("Could not prepare the high-value acknowledgement.", "ACKNOWLEDGEMENT_CREATE_FAILED");
+      }
+    }
     return {
       allowed: true,
       requiresHighValueAcknowledgement: true,
+      acknowledgementId,
       confirmationId: null,
+      expiresAt,
       total: check.total,
       etaMinutes,
-      warning: "This order exceeds ₹2,000. Review the total and call preview_order again with acknowledgeHighValue=true only after the user explicitly agrees.",
+      warning: "This order exceeds ₹2,000. Review the exact total and explicitly acknowledge it before a final confirmation can be issued.",
       items: rows.map((row) => ({ dishId: row.dish.id, name: row.dish.name, quantity: row.quantity })),
     };
   }
 
   const confirmationId = randomUUID();
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
   const { error } = await adminSupabase.from("order_confirmations").insert({
     id: confirmationId,
     user_id: userId,
     cart_id: cart.id,
-    cart_version: cart.version,
+    cart_version: cartVersion,
     total: check.total,
     rules_hash: rulesFingerprint(rules, profile),
     rules_snapshot: rules,
@@ -442,6 +497,24 @@ export async function previewOrder(
   };
 }
 
+export async function acknowledgeHighValueOrder(userId: string, acknowledgementId: string) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(acknowledgementId)) {
+    throw new OrderServiceError("High-value acknowledgement is invalid.", "INVALID_ACKNOWLEDGEMENT");
+  }
+  const { data, error } = await adminSupabase.rpc("acknowledge_high_value_confirmation", {
+    p_user_id: userId,
+    p_acknowledgement_id: acknowledgementId,
+  });
+  if (error) {
+    if (error.code === "40001") {
+      throw new OrderServiceError("The cart or profile changed after preview. Please preview the order again.", "ACKNOWLEDGEMENT_STALE");
+    }
+    console.error("High-value acknowledgement failed:", { code: error.code, message: error.message });
+    throw new OrderServiceError("Could not acknowledge this order. Preview it again.", "ACKNOWLEDGEMENT_FAILED");
+  }
+  return data;
+}
+
 export async function placeOrder(userId: string, confirmationId: string) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(confirmationId)) {
     throw new OrderServiceError("Confirmation ID is invalid.", "INVALID_CONFIRMATION");
@@ -465,10 +538,6 @@ export async function placeOrder(userId: string, confirmationId: string) {
     throw new OrderServiceError("Delivery ETA could not be calculated.", "ETA_UNAVAILABLE");
   }
   const etaMinutes = Math.max(...rows.map((row) => row.etaMinutes ?? 0));
-  if (check.total > HIGH_VALUE_ORDER_THRESHOLD) {
-    // The RPC also checks that the one-use confirmation records this acknowledgement.
-  }
-
   const { data, error } = await adminSupabase.rpc("place_order_with_confirmation", {
     p_user_id: userId,
     p_confirmation_id: confirmationId,

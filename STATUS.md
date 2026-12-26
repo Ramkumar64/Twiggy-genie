@@ -33,7 +33,9 @@ Last updated: 27 December 2026
 ## External actions required before production order flow is considered live
 
 - [ ] Connect Supabase integration and apply `20261227000100_create_commerce.sql` and `20261227000200_harden_delivery_coordinates.sql`
-- [ ] Verify the service-only RPC grants and tables after migration
+- [x] Applied all seven commerce, delivery, snapshot-validation, indexing and function-grant migrations to connected Supabase project
+- [x] Verified commerce tables exist with RLS enabled, no browser grants, and service-role-only order/rate RPCs
+- [x] Verified final order transaction binds profile/rules snapshots and independently rechecks diet/allergens/budget/availability
 - [ ] Set `OPENAI_API_KEY` as a server-side environment variable locally and in Vercel
 - [ ] Save a real delivery address and coordinates for the test user
 - [ ] Diagnose the earlier local profile-query error using server-side error code/message; do not paste any keys or tokens
@@ -45,12 +47,12 @@ Last updated: 27 December 2026
 
 ## Known limitations (state them honestly)
 
-- The commerce, coordinate-hardening and rate-limit migrations are committed but have not yet been applied to the Supabase project.
+- The seven commerce migrations are applied to Supabase and schema/grant checks pass.
 - All eight MCP tools are registered in code; only the earlier health tool has been live-verified to date.
 - The first-party Genie requires `OPENAI_API_KEY`; model tool-calling is implemented but has not yet been exercised against a live provider key.
 - ETA is an explicit heuristic estimate (straight-line distance × 1.25 at an assumed 20 km/h, plus preparation time), not live traffic routing.
 - The independent checker enforces the core diet/allergen/budget safety invariants; production hidden-test coverage and concurrency tests remain pending.
-- Rate limiting is implemented in code but cannot take effect until its migration is applied to Supabase.
+- Rate limiting is implemented in code and the database counter/RPC migration is applied; the latest branch deployment still needs runtime MCP verification.
 - External MCP clients cannot prove that a human personally approved an order. First-party Genie uses a separate customer confirmation action.
 
 ## Security invariants

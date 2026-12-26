@@ -26,7 +26,7 @@ export async function saveDeliveryLocation(formData: FormData): Promise<Delivery
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return { success: false, error: "Your session expired. Sign in again." };
 
-  const { error } = await supabase.from("profiles").update({
+  const { error } = await adminSupabase.from("profiles").update({
     delivery_address: address,
     delivery_lat: lat,
     delivery_lng: lng,

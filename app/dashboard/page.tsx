@@ -73,8 +73,11 @@ async function DashboardContent() {
         <div className="coming-card">
           <span className="coming-icon">✳</span>
           <div>
-            <h2>Your Genie is getting ready</h2>
-            <p>Use your authenticated MCP token to connect an AI assistant to Twiggy Genie.</p>
+            <h2>Your Genie is ready</h2>
+            <p>Discover restaurants, build a cart, and preview food-safe orders in a guided chat.</p>
+            <Link href="/genie" className="signout-button" style={{ display: "inline-flex", alignItems: "center", marginTop: 12, minHeight: 40 }}>
+              Open Genie
+            </Link>
           </div>
         </div>
       </section>

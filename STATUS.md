@@ -30,7 +30,7 @@ Last updated: 27 December 2026
 - [x] Model cannot call place_order directly; explicit separate UI confirmation required
 - [x] 35 deterministic safety/rules tests, 6 official dataset-integrity tests and 15 migration/security/application invariant tests
 - [x] Atomic per-user rate limiting for MCP and first-party Genie APIs (60 requests per minute; fail-closed if its database check is unavailable)
-- [x] GitHub Actions CI passed on current feature head before this reliability hardening batch; the current batch is being re-verified
+- [x] Latest branch-head GitHub Actions passed: dependency install, lint, all 56 tests and production build
 
 ## External actions required before production order flow is considered live
 
@@ -45,7 +45,8 @@ Last updated: 27 December 2026
 - [ ] Test 20 parallel placements with one confirmation (expect exactly one order)
 - [ ] Test confirmation expiry, changed cart/profile/location, cross-user IDs, closed restaurants, unknown allergens and budget limits
 - [ ] Run all 40 supplied intent scenarios end-to-end; current 35 tests are unit-level safety tests, not a completed LLM evaluation run
-- [ ] Verify Vercel preview, then open/review/merge the pull request
+- [x] Latest branch-head Vercel preview is READY; `/api/health` returns HTTP 200 and database connected
+- [ ] Open/review/merge the pull request after remaining live acceptance tests
 
 ## Known limitations (state them honestly)
 

@@ -43,7 +43,7 @@ Open `http://localhost:3000`, sign in, save a delivery location in the dashboard
 
 ## Database setup
 
-Apply the existing catalog, profile and MCP-token migrations in timestamp order, then apply:
+Apply the existing catalog, profile and MCP-token migrations first. For the three new migrations, either run the single combined script `supabase/SETUP_COMMERCE.sql` once in Supabase SQL Editor, or apply these files in timestamp order using the Supabase CLI:
 
 - `supabase/migrations/20261227000100_create_commerce.sql`
 - `supabase/migrations/20261227000200_harden_delivery_coordinates.sql`

@@ -130,7 +130,7 @@ test("redundant indexes are removed without dropping useful lookup indexes", () 
 });
 
 test("one-run setup script includes every dated commerce migration", () => {
-  for (let day = 1; day <= 12; day += 1) {
+  for (let day = 1; day <= 13; day += 1) {
     const stamp = String(day).padStart(2, "0");
     assert.ok(setup.includes(`2026122700${stamp}00_`), `Missing migration 2026122700${stamp}00`);
   }

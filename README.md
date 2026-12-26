@@ -14,7 +14,7 @@ The core design is **the LLM interprets; deterministic code decides**. The model
 - Versioned cart contents, expiring one-use confirmations and atomic order placement.
 - Separate acknowledgement for orders above ₹2,000 and a separate final confirm button in the first-party Genie UI.
 - Dashboard delivery-address and map-coordinate settings.
-- 35 deterministic safety/rules tests and GitHub Actions CI (install, lint, test, build).
+- 35 deterministic safety/rules tests, 6 catalog/dataset integrity tests, and GitHub Actions CI (install, lint, test, build).
 
 See [STATUS.md](./STATUS.md) for what is implemented versus what still needs live verification.
 

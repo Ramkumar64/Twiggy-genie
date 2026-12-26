@@ -400,6 +400,29 @@ export async function addToCart(
   };
 }
 
+export async function viewCart(userId: string) {
+  const profile = await getUserFoodProfile(userId);
+  const cart = await getOrCreateCart(userId);
+  const rows = await loadCartRows(cart.id, profile);
+  const rules = effectiveRules(cart.rules);
+  const { check, independent } = checkCart(profile, rows, rules);
+  const total = rows.reduce((sum, row) => sum + row.dish.price * row.quantity, 0);
+  return {
+    cartId: cart.id, status: cart.status, version: cart.version,
+    itemCount: rows.reduce((sum, row) => sum + row.quantity, 0), total,
+    items: rows.map((row) => ({
+      dishId: row.dish.id, restaurantId: row.restaurant.id,
+      name: row.dish.name, quantity: row.quantity, unitPrice: row.dish.price,
+      lineTotal: row.dish.price * row.quantity, vegType: row.dish.veg_type,
+      jainFriendly: row.dish.jain_friendly, allergens: row.dish.allergens,
+      isOpen: row.restaurant.is_open, etaMinutes: row.etaMinutes,
+    })),
+    rules,
+    validation: { allowed: check.allowed && independent.safe, reasons: [...check.reasons, ...independent.violations],
+      needsHighValueAcknowledgement: check.needsHighValueAcknowledgement },
+  };
+}
+
 export async function previewOrder(
   userId: string,
   request: RequestedRules & { acknowledgeHighValue?: boolean } = {},
@@ -556,8 +579,12 @@ export async function trackOrder(userId: string, orderId: string) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(orderId)) {
     throw new OrderServiceError("Order ID is invalid.", "INVALID_ORDER_ID");
   }
-  const { data, error } = await adminSupabase
-    .from("orders")
+  const { error: simulatorError } = await adminSupabase.rpc("advance_order_status", { p_user_id: userId, p_order_id: orderId });
+  if (simulatorError) {
+    console.error("Order lifecycle simulator failed:", { code: simulatorError.code, message: simulatorError.message });
+    throw new OrderServiceError("Could not advance or retrieve order status.", "ORDER_SIMULATOR_FAILED");
+  }
+  const { data, error } = await adminSupabase.from("orders")
     .select("id, status, total, delivery_address, eta_minutes, created_at, cancelled_at, order_items(dish_id, restaurant_id, dish_name, veg_type, allergens, unit_price, quantity)")
     .eq("id", orderId).eq("user_id", userId).maybeSingle();
   if (error) {

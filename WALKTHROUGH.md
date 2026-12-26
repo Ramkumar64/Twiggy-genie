@@ -90,7 +90,7 @@ MCP requests are rate-limited per authenticated user using an atomic PostgreSQL 
 
 ## B8 automated safety validation
 
-There are 35 deterministic rule tests in `tests/orders/rules.test.mjs` covering diet restrictions, allergen unions, unknown metadata, budgets, quantities, closed restaurants, ETA constraints, high-value orders and independent safety checks.
+There are 35 deterministic rule tests and 6 catalog/dataset integrity tests. The rule tests in `tests/orders/rules.test.mjs` covering diet restrictions, allergen unions, unknown metadata, budgets, quantities, closed restaurants, ETA constraints, high-value orders and independent safety checks.
 
 The dataset contains 40 natural-language intents. End-to-end LLM execution of all 40, hidden hackathon scenarios and the 20-parallel-placement race test remain outstanding and must not be claimed as passed until run.
 

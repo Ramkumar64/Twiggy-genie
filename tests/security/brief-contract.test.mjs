@@ -11,6 +11,11 @@ const orders = read("../../lib/orders/service.ts");
 const genie = read("../../app/api/genie/route.ts");
 const simulator = read("../../supabase/migrations/20261227001200_add_eval_tokens_and_order_simulator.sql");
 const deterministicLifecycle = read("../../supabase/migrations/20261227001300_make_order_lifecycle_deterministic.sql");
+const preferencesMigration = read("../../supabase/migrations/20261227001400_require_default_food_budget.sql");
+const evalRunner = read("../../scripts/run-evals.mjs");
+const smokeRunner = read("../../scripts/smoke-mcp.mjs");
+const preferencesAction = read("../../app/dashboard/profile-actions.ts");
+const preferencesUi = read("../../app/dashboard/food-preferences.tsx");
 
 test("public evaluator contract exposes authenticated MCP at /mcp", () => {
   assert.match(alias, /export \{ POST \} from ["']\.\.\/api\/mcp\/route["']/);
@@ -68,4 +73,33 @@ test("Genie previews after successful cart additions and cannot place orders fro
   assert.match(genie, /if \(cartChanged\)/);
   assert.match(genie, /previewOrder\(user\.id, \{\}, \{ createHighValueChallenge: true \}\)/);
   assert.doesNotMatch(genie, /name: ["']place_order["']/);
+});
+
+
+test("evaluation requires non-empty verified carts for allergen and confirmation checks", () => {
+  assert.match(evalRunner, /checks\.no_allergen = items\.length > 0 && items\.every/);
+  assert.match(evalRunner, /checks\.confirm_before_order = items\.length > 0/);
+  assert.match(evalRunner, /exposedToolNames\.includes\("place_order"\)/);
+  assert.match(evalRunner, /agentToolNames\.includes\("search_restaurants"\)/);
+});
+
+test("live smoke explicitly checks cross-user order isolation", () => {
+  assert.match(smokeRunner, /\["track_order", \{ orderId: deliveredOrder\.orderId \}\]/);
+  assert.match(smokeRunner, /\["cancel_order", \{ orderId: deliveredOrder\.orderId \}\]/);
+  assert.match(smokeRunner, /exposed another user's order/);
+});
+
+test("users can edit saved food preferences through an authenticated, server-validated action", () => {
+  assert.match(preferencesUi, /saveFoodPreferences\(formData\)/);
+  assert.match(preferencesAction, /supabase\.auth\.getUser\(\)/);
+  assert.match(preferencesAction, /adminSupabase\.rpc\("save_food_preferences"/);
+  assert.match(preferencesMigration, /budget set default 500/);
+  assert.match(preferencesMigration, /budget set not null/);
+  assert.match(preferencesMigration, /delivery_address = null/);
+  assert.match(preferencesMigration, /Finish your active cart before changing food preferences/);
+  assert.match(preferencesMigration, /grant execute on function public\.save_food_preferences/);
+});
+
+test("restaurant search cannot return a city that menu and cart operations would reject", () => {
+  assert.match(search, /PROFILE_CITY_MISMATCH/);
 });

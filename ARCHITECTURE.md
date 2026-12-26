@@ -103,4 +103,4 @@ The dataset defines ETA as preparation minutes plus travel minutes from restaura
 - The OpenAI API key must be configured in local and Vercel server environments before Genie can operate.
 - All eight MCP tools are implemented but only the original health tool has been verified live.
 - ETA is a heuristic rather than live road routing.
-- Rate limiting and full 40-intent end-to-end evaluations are pending.
+- Full 40-intent end-to-end evaluations and live hidden-test/concurrency verification are pending.

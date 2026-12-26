@@ -19,6 +19,7 @@ const genieAckRoute = read("app/api/genie/acknowledge-high-value/route.ts");
 const genieClient = read("app/genie/genie-chat.tsx");
 const profileActions = read("app/dashboard/profile-actions.ts");
 const setup = read("supabase/SETUP_COMMERCE.sql");
+const indexCleanup = read("supabase/migrations/20261227001100_remove_redundant_indexes.sql");
 const mcpRoute = read("app/api/mcp/route.ts");
 const genieRoute = read("app/api/genie/route.ts");
 const catalogQueries = read("lib/catalog/queries.ts");
@@ -122,8 +123,15 @@ test("profile coordinate action rejects blank coordinates instead of treating th
   assert.match(profileActions, /!rawLng\.trim\(\)/);
 });
 
+test("redundant indexes are removed without dropping useful lookup indexes", () => {
+  assert.match(indexCleanup, /drop index if exists public\.cart_items_cart_idx/i);
+  assert.match(indexCleanup, /drop index if exists public\.restaurants_city_idx/i);
+  assert.doesNotMatch(indexCleanup, /drop index if exists public\.cart_items_pkey/i);
+  assert.doesNotMatch(indexCleanup, /drop index if exists public\.restaurants_open_city_idx/i);
+});
+
 test("one-run setup script includes every dated commerce migration", () => {
-  for (let day = 1; day <= 10; day += 1) {
+  for (let day = 1; day <= 11; day += 1) {
     const stamp = String(day).padStart(2, "0");
     assert.ok(setup.includes(`2026122700${stamp}00_`), `Missing migration 2026122700${stamp}00`);
   }

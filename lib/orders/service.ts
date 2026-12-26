@@ -219,12 +219,22 @@ function toContractRows(rows: CartRow[]): OrderCartItem[] {
   }));
 }
 
-function rulesFingerprint(rules: CartRuleState): string {
+function rulesFingerprint(rules: CartRuleState, profile: FoodProfile): string {
   const stable = {
-    diet: rules.diet ?? null,
-    allergens: [...rules.allergens].sort(),
-    budget: rules.budget ?? null,
-    maxEtaMinutes: rules.maxEtaMinutes ?? null,
+    cartRules: {
+      diet: rules.diet ?? null,
+      allergens: [...rules.allergens].sort(),
+      budget: rules.budget ?? null,
+      maxEtaMinutes: rules.maxEtaMinutes ?? null,
+    },
+    savedProfile: {
+      diet: profile.diet,
+      allergens: Array.isArray(profile.allergens) ? [...profile.allergens].sort() : profile.allergens,
+      budget: profile.budget,
+      deliveryAddress: profile.delivery_address,
+      deliveryLat: profile.delivery_lat,
+      deliveryLng: profile.delivery_lng,
+    },
   };
   return createHash("sha256").update(JSON.stringify(stable)).digest("hex");
 }
@@ -377,7 +387,8 @@ export async function previewOrder(
     cart_id: cart.id,
     cart_version: cart.version,
     total: check.total,
-    rules_hash: rulesFingerprint(rules),
+    rules_hash: rulesFingerprint(rules, profile),
+    eta_minutes: etaMinutes,
     high_value_acknowledged: request.acknowledgeHighValue === true,
     expires_at: expiresAt,
   });
@@ -428,7 +439,7 @@ export async function placeOrder(userId: string, confirmationId: string) {
   const { data, error } = await adminSupabase.rpc("place_order_with_confirmation", {
     p_user_id: userId,
     p_confirmation_id: confirmationId,
-    p_rules_hash: rulesFingerprint(rules),
+    p_rules_hash: rulesFingerprint(rules, profile),
     p_delivery_address: profile.delivery_address,
     p_eta_minutes: etaMinutes,
   });

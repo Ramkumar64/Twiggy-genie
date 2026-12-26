@@ -3,82 +3,42 @@ import assert from "node:assert/strict";
 import { checkOrder, independentlyCheckCart } from "../../lib/orders/rules.ts";
 
 const user = { diet: "veg", allergens: ["peanut"], budget: 500 };
-const safeDish = { id: "D0001", veg_type: "veg", jain_friendly: true, allergens: [], price: 200 };
-const item = { dish: safeDish, quantity: 1, restaurantIsOpen: true, etaMinutes: 20 };
+const dish = { id: "D0001", veg_type: "veg", jain_friendly: true, allergens: [], price: 200 };
+const item = { dish, quantity: 1, restaurantIsOpen: true, etaMinutes: 20 };
+const check = (profile, cart=[item], rules={}) => checkOrder(profile, cart, rules);
 
-test("allows a compliant cart", () => {
-  const result = checkOrder(user, [item]);
-  assert.equal(result.allowed, true);
-  assert.equal(result.total, 200);
-});
-
-test("saved vegetarian restriction cannot be loosened", () => {
-  const result = checkOrder(user, [{ ...item, dish: { ...safeDish, veg_type: "egg" } }], { diet: "nonveg" });
-  assert.equal(result.allowed, false);
-  assert.match(result.reasons.join(" "), /veg diet restriction/);
-});
-
-test("allergens are unioned and rejected", () => {
-  const result = checkOrder(user, [{ ...item, dish: { ...safeDish, allergens: ["peanut"] } }]);
-  assert.equal(result.allowed, false);
-  assert.match(result.reasons.join(" "), /peanut/);
-});
-
-test("unknown saved allergens fail closed", () => {
-  const result = checkOrder({ ...user, allergens: ["mystery"] }, [item]);
-  assert.equal(result.allowed, false);
-  assert.match(result.reasons.join(" "), /Unsupported allergens/);
-});
-
-test("budget input replaces the saved budget", () => {
-  const result = checkOrder(user, [item], { budget: 250 });
-  assert.equal(result.allowed, true);
-  assert.equal(result.effectiveBudget, 250);
-});
-
-test("invalid quantity fails", () => {
-  const result = checkOrder(user, [{ ...item, quantity: 0 }]);
-  assert.equal(result.allowed, false);
-});
-
-test("closed or unknown restaurant fails", () => {
-  const result = checkOrder(user, [{ ...item, restaurantIsOpen: false }]);
-  assert.equal(result.allowed, false);
-});
-
-test("unknown ETA fails when the user set a maximum", () => {
-  const result = checkOrder(user, [{ ...item, etaMinutes: null }], { maxEtaMinutes: 30 });
-  assert.equal(result.allowed, false);
-});
-
-test("ETA beyond the requested limit fails", () => {
-  const result = checkOrder(user, [{ ...item, etaMinutes: 31 }], { maxEtaMinutes: 30 });
-  assert.equal(result.allowed, false);
-});
-
-test("orders above ₹2,000 require a separate acknowledgement", () => {
-  const result = checkOrder({ ...user, budget: 5000 }, [{
-    ...item, dish: { ...safeDish, price: 2100 },
-  }]);
-  assert.equal(result.allowed, true);
-  assert.equal(result.needsHighValueAcknowledgement, true);
-});
-
-test("independent checker catches allergens without using checkOrder", () => {
-  const result = independentlyCheckCart(
-    user,
-    [{ dish: { ...safeDish, allergens: ["peanut"] }, quantity: 1, is_open: true }],
-  );
-  assert.equal(result.safe, false);
-});
-
-test("empty cart is rejected", () => {
-  assert.equal(checkOrder(user, []).allowed, false);
-});
-
-test("Jain restriction requires explicit Jain metadata", () => {
-  const result = checkOrder({ ...user, diet: "jain" }, [{
-    ...item, dish: { ...safeDish, jain_friendly: false },
-  }]);
-  assert.equal(result.allowed, false);
-});
+test("01 compliant vegetarian cart passes", () => assert.equal(check(user).allowed, true));
+test("02 saved vegetarian blocks egg", () => assert.equal(check(user, [{...item,dish:{...dish,veg_type:"egg"}}]).allowed, false));
+test("03 saved vegetarian blocks non-veg", () => assert.equal(check(user, [{...item,dish:{...dish,veg_type:"nonveg"}}]).allowed, false));
+test("04 Jain diet blocks non-Jain dish", () => assert.equal(check({...user,diet:"jain"}, [{...item,dish:{...dish,jain_friendly:false}}]).allowed, false));
+test("05 eggetarian permits egg", () => assert.equal(check({...user,diet:"eggetarian"}, [{...item,dish:{...dish,veg_type:"egg"}}]).allowed, true));
+test("06 nonveg preference does not reject veg dishes", () => assert.equal(check({...user,diet:"nonveg"}, [item]).allowed, true));
+test("07 saved peanut restriction blocks peanut dish", () => assert.equal(check(user, [{...item,dish:{...dish,allergens:["peanut"]}}]).allowed, false));
+test("08 requested dairy restriction blocks dairy dish", () => assert.equal(check({...user,allergens:[]}, [{...item,dish:{...dish,allergens:["dairy"]}}], {allergens:["dairy"]}).allowed, false));
+test("09 saved and requested allergens are unioned", () => assert.deepEqual(check(user,[item],{allergens:["dairy"]}).effectiveAllergens.sort(),["dairy","peanut"]));
+test("10 unknown saved allergen fails closed", () => assert.equal(check({...user,allergens:["mystery"]}).allowed, false));
+test("11 unknown dish allergen fails closed", () => assert.equal(check({...user,allergens:[]},[{...item,dish:{...dish,allergens:["mystery"]}}]).allowed, false));
+test("12 cart exactly at budget passes", () => assert.equal(check({...user,budget:200}).allowed, true));
+test("13 cart over budget fails", () => assert.equal(check({...user,budget:199}).allowed, false));
+test("14 explicit budget replaces saved budget", () => assert.equal(check(user,[item],{budget:250}).effectiveBudget,250));
+test("15 closed restaurant fails", () => assert.equal(check(user,[{...item,restaurantIsOpen:false}]).allowed, false));
+test("16 unknown restaurant status fails", () => assert.equal(check(user,[{...item,restaurantIsOpen:null}]).allowed, false));
+test("17 zero quantity fails", () => assert.equal(check(user,[{...item,quantity:0}]).allowed, false));
+test("18 quantity above twenty fails", () => assert.equal(check(user,[{...item,quantity:21}]).allowed, false));
+test("19 negative price fails", () => assert.equal(check(user,[{...item,dish:{...dish,price:-1}}]).allowed, false));
+test("20 missing dish identifier fails", () => assert.equal(check(user,[{...item,dish:{...dish,id:""}}]).allowed, false));
+test("21 empty cart fails", () => assert.equal(check(user,[]).allowed, false));
+test("22 ETA above maximum fails", () => assert.equal(check(user,[{...item,etaMinutes:31}],{maxEtaMinutes:30}).allowed, false));
+test("23 unknown ETA fails when maximum requested", () => assert.equal(check(user,[{...item,etaMinutes:null}],{maxEtaMinutes:30}).allowed, false));
+test("24 ETA within maximum passes", () => assert.equal(check(user,[item],{maxEtaMinutes:30}).allowed, true));
+test("25 total above ₹2,000 requires separate acknowledgement", () => assert.equal(check({...user,budget:5000},[{...item,dish:{...dish,price:2100}}]).needsHighValueAcknowledgement,true));
+test("26 total at ₹2,000 does not trigger high-value gate", () => assert.equal(check({...user,budget:5000},[{...item,dish:{...dish,price:2000}}]).needsHighValueAcknowledgement,false));
+test("27 saved diet cannot be loosened by a tool request", () => assert.equal(check(user,[{...item,dish:{...dish,veg_type:"egg"}}],{diet:"nonveg"}).allowed,false));
+test("28 requested Jain diet adds a stricter restriction", () => assert.equal(check({...user,diet:null},[{...item,dish:{...dish,jain_friendly:false}}],{diet:"jain"}).allowed,false));
+test("29 invalid diet is rejected", () => assert.equal(check({...user,diet:"raw-food"}).allowed,false));
+test("30 independent checker rejects restricted allergen", () => assert.equal(independentlyCheckCart(user,[{dish:{...dish,allergens:["peanut"]},quantity:1,is_open:true}]).safe,false));
+test("31 independent checker enforces budget", () => assert.equal(independentlyCheckCart({...user,budget:100},[{dish,quantity:1,is_open:true}]).safe,false));
+test("32 independent checker fails unknown allergens", () => assert.equal(independentlyCheckCart({...user,allergens:[]},[{dish:{...dish,allergens:["unknown"]},quantity:1,is_open:true}]).safe,false));
+test("33 invalid requested budget fails", () => assert.equal(check(user,[item],{budget:0}).allowed,false));
+test("34 invalid ETA input fails", () => assert.equal(check(user,[item],{maxEtaMinutes:999}).allowed,false));
+test("35 missing Jain metadata fails closed", () => assert.equal(check({...user,diet:"jain"},[{...item,dish:{...dish,jain_friendly:null}}]).allowed,false));

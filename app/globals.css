@@ -368,3 +368,20 @@ button, input { font: inherit; }
   font-size: 13px;
   line-height: 1.7;
 }
+
+
+/* Saved food preference editor */
+.allergen-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.allergen-fieldset legend { font-weight: 700; margin-bottom: 8px; }
+.allergen-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.food-preferences .allergen-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border: 1px solid #deded8;
+  border-radius: 9px;
+  background: #fff;
+  font-weight: 500;
+}
+.food-preferences .allergen-option input { width: auto; margin: 0; accent-color: #235b3a; }

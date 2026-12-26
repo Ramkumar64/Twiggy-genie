@@ -141,6 +141,8 @@ test("one-run setup script includes every dated commerce migration", () => {
 test("profile preferences use a safe default budget, enforce a cart guard and clear old city coordinates", () => {
   assert.match(foodPreferences, /alter column budget set default 500/);
   assert.match(foodPreferences, /alter column budget set not null/);
+  assert.match(foodPreferences, /revoke update on table public\\.profiles from public, anon, authenticated/);
+  assert.match(profileActions, /adminSupabase\\.from\("profiles"\)\\.update/);
   assert.match(foodPreferences, /from public\.carts[\s\S]*?for update/);
   assert.match(foodPreferences, /Finish your active cart before changing food preferences/);
   assert.match(foodPreferences, /delivery_address = null[\s\S]*?delivery_lat = null[\s\S]*?delivery_lng = null/);

@@ -20,7 +20,7 @@ returns table (
   retry_after_seconds integer
 )
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare

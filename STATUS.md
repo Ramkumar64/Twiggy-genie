@@ -33,8 +33,8 @@ Last updated: 27 December 2026
 
 ## External actions required before production order flow is considered live
 
-- [x] Connected Supabase integration and applied all nine commerce/security/concurrency migrations
-- [x] Applied all nine commerce, delivery, snapshot, indexing, function-grant, cart-race and atomic acknowledgement migrations to connected Supabase project
+- [x] Connected Supabase integration and applied all ten commerce/security/concurrency migrations
+- [x] Applied all ten commerce, delivery, snapshot, indexing, function-grant, cart-race, atomic acknowledgement and safe-cascade migrations to connected Supabase project
 - [x] Verified commerce tables exist with RLS enabled, no browser grants, and service-role-only order/rate RPCs
 - [x] Verified final order transaction binds profile/rules snapshots and independently rechecks diet/allergens/budget/availability
 - [ ] Set `OPENAI_API_KEY` as a server-side environment variable locally and in Vercel
@@ -48,7 +48,7 @@ Last updated: 27 December 2026
 
 ## Known limitations (state them honestly)
 
-- All nine commerce migrations are applied to Supabase and schema/grant checks pass.
+- All ten commerce migrations are applied to Supabase and schema/grant checks pass.
 - All eight MCP tools are registered in code; only the earlier health tool has been live-verified to date.
 - The first-party Genie requires `OPENAI_API_KEY`; model tool-calling is implemented but has not yet been exercised against a live provider key.
 - ETA is an explicit heuristic estimate (straight-line distance × 1.25 at an assumed 20 km/h, plus preparation time), not live traffic routing.

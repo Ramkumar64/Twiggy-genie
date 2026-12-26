@@ -49,7 +49,7 @@ const handler = createMcpHandler((context) => {
     "search_restaurants",
     {
       title: "Search Restaurants",
-      description: "Search restaurants in the user's saved city or another supported city. Only safe catalog fields are returned; restaurant descriptions are excluded.",
+      description: "Search restaurants in the user's saved city. To search another city, update the saved city in the dashboard first. Only safe catalog fields are returned; restaurant descriptions are excluded.",
       inputSchema: z.object({
         city: z.enum(["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]).optional(),
         cuisine: z.string().trim().max(60).optional(),

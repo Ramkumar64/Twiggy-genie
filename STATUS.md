@@ -45,12 +45,12 @@ Last updated: 27 December 2026
 
 ## Known limitations (state them honestly)
 
-- The two commerce migrations are committed but have not yet been applied to the Supabase project.
+- The commerce, coordinate-hardening and rate-limit migrations are committed but have not yet been applied to the Supabase project.
 - All eight MCP tools are registered in code; only the earlier health tool has been live-verified to date.
 - The first-party Genie requires `OPENAI_API_KEY`; model tool-calling is implemented but has not yet been exercised against a live provider key.
 - ETA is an explicit heuristic estimate (straight-line distance × 1.25 at an assumed 20 km/h, plus preparation time), not live traffic routing.
 - The independent checker enforces the core diet/allergen/budget safety invariants; production hidden-test coverage and concurrency tests remain pending.
-- Rate limiting is not implemented yet.
+- Rate limiting is implemented in code but cannot take effect until its migration is applied to Supabase.
 - External MCP clients cannot prove that a human personally approved an order. First-party Genie uses a separate customer confirmation action.
 
 ## Security invariants

@@ -27,6 +27,7 @@ Last updated: 27 December 2026
 - [x] First-party Genie chat API and UI with visible tool activity
 - [x] Model cannot call place_order directly; explicit separate UI confirmation required
 - [x] 35 deterministic safety/rules tests
+- [x] Atomic per-user MCP rate limiting (60 requests per minute; fail-closed if its database check is unavailable)
 - [x] GitHub Actions CI passed on prior backend batches; latest Genie UI/API batch is being verified
 
 ## External actions required before production order flow is considered live

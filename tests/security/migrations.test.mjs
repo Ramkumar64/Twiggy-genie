@@ -13,6 +13,7 @@ const grants = read("supabase/migrations/20261227000600_restrict_internal_functi
 const finalSnapshot = read("supabase/migrations/20261227000700_tighten_order_snapshot_validation.sql");
 const cartMutationGuard = read("supabase/migrations/20261227000800_reject_mutations_on_placed_cart.sql");
 const atomicCart = read("supabase/migrations/20261227000900_atomic_cart_and_high_value_ack.sql");
+const cascadeGuard = read("supabase/migrations/20261227001000_allow_safe_cart_cascade_and_lock_profile.sql");
 const orderService = read("lib/orders/service.ts");
 const genieAckRoute = read("app/api/genie/acknowledge-high-value/route.ts");
 const genieClient = read("app/genie/genie-chat.tsx");
@@ -104,13 +105,25 @@ test("high-value acknowledgement is bound to preview snapshots and cart state", 
   assert.match(orderService, /acknowledge_high_value_confirmation/);
 });
 
+test("cart version trigger allows FK cascades but blocks mutations on placed carts", () => {
+  assert.match(cascadeGuard, /tg_op = 'DELETE' and not exists/);
+  assert.match(cascadeGuard, /Cart association cannot be changed/);
+  assert.match(cascadeGuard, /Cart is no longer active/);
+});
+
+test("atomic cart upsert locks the selected profile row before validating city", () => {
+  assert.match(cascadeGuard, /where id = p_user_id for share/);
+  assert.match(cascadeGuard, /revoke all on function public\.upsert_cart_item_with_rules/);
+  assert.match(cascadeGuard, /grant execute on function public\.upsert_cart_item_with_rules[\s\S]*?to service_role/);
+});
+
 test("profile coordinate action rejects blank coordinates instead of treating them as zero", () => {
   assert.match(profileActions, /!rawLat\.trim\(\)/);
   assert.match(profileActions, /!rawLng\.trim\(\)/);
 });
 
 test("one-run setup script includes every dated commerce migration", () => {
-  for (let day = 1; day <= 9; day += 1) {
+  for (let day = 1; day <= 10; day += 1) {
     const stamp = String(day).padStart(2, "0");
     assert.ok(setup.includes(`2026122700${stamp}00_`), `Missing migration 2026122700${stamp}00`);
   }

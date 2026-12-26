@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/login/actions";
 import McpAccess from "./mcp-access";
 import DeliveryLocation from "./delivery-location";
+import FoodPreferences from "./food-preferences";
 import { listMcpTokens } from "./token-actions";
 
 async function DashboardContent() {
@@ -60,6 +61,12 @@ async function DashboardContent() {
               <div className="profile-row"><span>Default budget</span><strong>{profile.budget ? `₹${profile.budget}` : "Not set"}</strong></div>
               <p className="profile-footnote">Saved dietary preferences are enforced by the deterministic order contract.</p>
             </div>
+            <FoodPreferences
+              initialCity={profile.city}
+              initialDiet={profile.diet}
+              initialAllergens={profile.allergens}
+              initialBudget={profile.budget}
+            />
             <DeliveryLocation
               initialAddress={profile.delivery_address}
               initialLat={profile.delivery_lat}

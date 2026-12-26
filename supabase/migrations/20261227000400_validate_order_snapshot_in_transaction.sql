@@ -113,7 +113,7 @@ begin
     raise exception 'Saved allergen metadata is invalid.';
   end if;
 
-  if v_cart.rules is null or jsonb_typeof(v_cart.rules->'allergens') <> 'array' then
+  if v_cart.rules is null or jsonb_typeof(v_cart.rules->'allergens') is distinct from 'array' then
     raise exception 'Saved cart allergen rules are invalid.';
   end if;
 
@@ -135,6 +135,9 @@ begin
   end if;
 
   if v_cart.rules ? 'budget' then
+    if jsonb_typeof(v_cart.rules->'budget') is distinct from 'number' then
+      raise exception 'Cart budget rule is invalid.';
+    end if;
     v_effective_budget := (v_cart.rules->>'budget')::integer;
     if v_effective_budget <= 0 then
       raise exception 'Cart budget rule is invalid.';
@@ -144,6 +147,9 @@ begin
   end if;
 
   if v_cart.rules ? 'maxEtaMinutes' then
+    if jsonb_typeof(v_cart.rules->'maxEtaMinutes') is distinct from 'number' then
+      raise exception 'Cart maximum ETA rule is invalid.';
+    end if;
     v_max_eta := (v_cart.rules->>'maxEtaMinutes')::integer;
     if v_max_eta < 1 or v_max_eta > 240 then
       raise exception 'Cart maximum ETA rule is invalid.';
@@ -182,8 +188,10 @@ begin
       and (
         r.is_open is not true
         or r.city <> v_profile.city
+        or d.veg_type is null
         or d.veg_type not in ('veg','egg','nonveg')
         or d.jain_friendly is null
+        or d.allergens is null
         or exists (
           select 1 from unnest(d.allergens) as da(value)
           where not (da.value = any(v_supported_allergens))

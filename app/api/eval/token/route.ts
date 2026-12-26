@@ -71,7 +71,7 @@ export async function POST(request: Request) {
 
   const userId = created.user.id;
   const location = evaluationLocations[parsed.data.city];
-  const { error: profileError } = await adminSupabase.from("profiles").update({
+  const { data: savedProfile, error: profileError } = await adminSupabase.from("profiles").update({
     city: parsed.data.city,
     diet: parsed.data.diet,
     allergens: parsed.data.allergens,
@@ -79,9 +79,9 @@ export async function POST(request: Request) {
     delivery_address: `Synthetic evaluation location, ${parsed.data.city}`,
     delivery_lat: location.lat,
     delivery_lng: location.lng,
-  }).eq("id", userId);
+  }).eq("id", userId).select("id").single();
 
-  if (profileError) {
+  if (profileError || !savedProfile) {
     console.error("Eval profile provisioning failed:", { code: profileError.code, message: profileError.message });
     await adminSupabase.auth.admin.deleteUser(userId);
     return Response.json({ error: "Could not provision the evaluation profile." }, { status: 500 });

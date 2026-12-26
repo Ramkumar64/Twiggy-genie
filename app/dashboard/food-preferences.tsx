@@ -107,7 +107,7 @@ export default function FoodPreferences({
           />
         </label>
         <p className="profile-footnote">
-          You cannot switch cities while your active cart contains items. Changing city clears the old delivery address and coordinates.
+          Finish any items in your active cart before changing saved food preferences. Changing city clears the old delivery address and coordinates.
         </p>
         <button type="submit" className="signout-button" disabled={pending}>
           {pending ? "Saving..." : "Save food preferences"}

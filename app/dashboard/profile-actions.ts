@@ -84,7 +84,7 @@ export async function saveFoodPreferences(formData: FormData): Promise<FoodPrefe
   });
   if (error) {
     if (error.code === "55000") {
-      return { success: false, error: "Empty your active cart before changing your city. Your current cart has not been changed." };
+      return { success: false, error: "Finish your active cart before changing food preferences. Your current cart has not been changed." };
     }
     console.error("Food preference update failed:", { code: error.code, message: error.message });
     return { success: false, error: "Could not save food preferences. Apply the latest Supabase migration and try again." };

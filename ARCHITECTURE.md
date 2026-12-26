@@ -99,7 +99,7 @@ The dataset defines ETA as preparation minutes plus travel minutes from restaura
 
 ## Current limitations
 
-- All nine commerce, acknowledgement and concurrency migrations have been applied to the connected Supabase project; the latest deployment still requires live MCP/Genie acceptance tests.
+- All ten commerce, acknowledgement, concurrency and safe-cascade migrations have been applied to the connected Supabase project; the latest deployment still requires live MCP/Genie acceptance tests.
 - The OpenAI API key must be configured in local and Vercel server environments before Genie can operate.
 - All eight MCP tools are implemented but only the original health tool has been verified live.
 - ETA is a heuristic rather than live road routing.

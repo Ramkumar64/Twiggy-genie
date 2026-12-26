@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { searchRestaurantsForUser, getMenuForUser } from "@/lib/catalog/queries";
-import { addToCart, previewOrder, OrderServiceError } from "@/lib/orders/service";
+import { addToCart, previewOrder, viewCart, OrderServiceError } from "@/lib/orders/service";
 import { CatalogError } from "@/lib/catalog/queries";
 import { enforceUserRateLimit } from "@/lib/security/rate-limit";
 
@@ -23,6 +23,10 @@ const toolDefinitions = [
           city: { type: "string", enum: ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"] },
           cuisine: { type: "string" },
           openOnly: { type: "boolean" },
+          vegOnly: { type: "boolean" },
+          maxPrice: { type: "integer", minimum: 0, maximum: 100000 },
+          minRating: { type: "number", minimum: 0, maximum: 5 },
+          maxEtaMinutes: { type: "integer", minimum: 1, maximum: 240 },
           limit: { type: "integer", minimum: 1, maximum: 10 },
         },
         additionalProperties: false,
@@ -65,6 +69,14 @@ const toolDefinitions = [
   {
     type: "function",
     function: {
+      name: "view_cart",
+      description: "Inspect the current cart, line items, total and effective food-safety rules without changing it.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "preview_order",
       description: "Re-check all cart items and return an expiring confirmation. For orders above ₹2,000, do not acknowledge on behalf of the user; ask them to press the separate acknowledgement button.",
       parameters: {
@@ -92,6 +104,10 @@ async function executeTool(userId: string, name: string, rawArgs: string) {
         city: z.enum(["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]).optional(),
         cuisine: z.string().trim().max(60).optional(),
         openOnly: z.boolean().default(true),
+        vegOnly: z.boolean().optional(),
+        maxPrice: z.number().int().min(0).max(100000).optional(),
+        minRating: z.number().min(0).max(5).optional(),
+        maxEtaMinutes: z.number().int().min(1).max(240).optional(),
         limit: z.number().int().min(1).max(10).default(10),
       });
       return await searchRestaurantsForUser(userId, schema.parse(args));
@@ -99,6 +115,10 @@ async function executeTool(userId: string, name: string, rawArgs: string) {
     if (name === "get_menu") {
       const value = z.object({ restaurantId: z.string().regex(/^R\d{3}$/) }).parse(args);
       return await getMenuForUser(userId, value.restaurantId);
+    }
+    if (name === "view_cart") {
+      z.object({}).parse(args);
+      return await viewCart(userId);
     }
     if (name === "add_to_cart") {
       const value = z.object({
@@ -183,12 +203,16 @@ export async function POST(request: Request) {
                 "You cannot place orders yourself. Preview returns a short-lived confirmation ID, but only the separate confirmation action places the order.",
                 "Orders above ₹2,000 require a separate user acknowledgement button before a confirmation ID can be issued.",
                 "If the delivery location is missing, tell the user to set it in their dashboard. Explain that ETA is an estimate, not live traffic routing.",
+                "Ask one concise clarifying question when a required choice is ambiguous; do not guess.",
+                "After any successful cart addition, always inspect and preview the full cart. A preview is mandatory before any customer confirmation.",
                 "Be concise, friendly and transparent when a restriction blocks an item.",
               ].join("\n"),
             },
             ...parsed.data.messages.map((message) => ({ role: message.role, content: message.content })),
           ];
 
+          let cartChanged = false;
+          let previewShown = false;
           for (let turn = 0; turn < 4; turn += 1) {
             const response = await fetch("https://api.openai.com/v1/chat/completions", {
               method: "POST",
@@ -229,6 +253,11 @@ export async function POST(request: Request) {
                 const args = call.function?.arguments ?? "{}";
                 emit(controller, { type: "tool_start", name });
                 const result = await executeTool(user.id, name, args);
+                if (name === "add_to_cart" && !("error" in (result as Record<string, unknown>))) {
+                  cartChanged = true;
+                  previewShown = false;
+                }
+                if (name === "preview_order") previewShown = true;
                 emit(controller, { type: "tool_result", name, result });
                 messages.push({
                   role: "tool",
@@ -239,10 +268,31 @@ export async function POST(request: Request) {
               continue;
             }
 
-            const content = typeof assistant.content === "string"
+            let content = typeof assistant.content === "string"
               ? assistant.content
-              : "I couldn't form a response. Please try rephrasing.";
-            const chunks = content.match(/.{1,48}(?:\s|$)/g) ?? [content];
+              : "I could not form a response. Please try rephrasing."; 
+
+            if (cartChanged) {
+              try {
+                emit(controller, { type: "tool_start", name: "view_cart" });
+                const cart = await viewCart(user.id);
+                emit(controller, { type: "tool_result", name: "view_cart", result: cart });
+                if (!previewShown) {
+                  emit(controller, { type: "tool_start", name: "preview_order" });
+                  const preview = await previewOrder(user.id, {}, { createHighValueChallenge: true });
+                  emit(controller, { type: "tool_result", name: "preview_order", result: preview });
+                  previewShown = true;
+                  content += preview.allowed
+                    ? "\n\nI have checked your full cart and prepared the order preview. Review the details below; nothing is placed until you confirm."
+                    : `\n\nYour cart is updated, but I could not prepare an order preview yet: ${(preview.reasons ?? ["Please review your delivery profile and cart."]).join(" ")}`;
+                }
+              } catch (previewError) {
+                const message = previewError instanceof OrderServiceError ? previewError.message : "Please review your cart and try previewing again.";
+                emit(controller, { type: "tool_result", name: "preview_order", result: { error: message } });
+                content += `\n\nYour cart is updated, but preview needs attention: ${message}`;
+              }
+            }
+            const chunks = content.match(/.{1,48}(?:\\s|$)/g) ?? [content];
             for (const chunk of chunks) {
               emit(controller, { type: "message_delta", text: chunk });
             }

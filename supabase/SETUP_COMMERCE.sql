@@ -1561,6 +1561,7 @@ grant execute on function public.advance_order_status(uuid, uuid)
 
 commit;
 
+-- Source migration: 20261227001400_require_default_food_budget.sql
 -- Migration 014: safe budget default and profile preference update.
 -- Give normal authenticated users a conservative default budget while retaining the ability to edit it.
 update public.profiles

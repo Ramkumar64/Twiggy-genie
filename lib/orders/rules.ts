@@ -207,6 +207,7 @@ export function independentlyCheckCart(
   const blocked = new Set(saved.filter((x): x is string => typeof x === "string"));
 
   if (!Array.isArray(rows) || rows.length === 0) violations.push("Cart is empty.");
+  let total = 0;
 
   for (const row of rows ?? []) {
     if (!row || !row.dish || row.is_open !== true) {
@@ -215,6 +216,10 @@ export function independentlyCheckCart(
     }
     if (!Number.isInteger(row.quantity) || row.quantity < 1 || row.quantity > 20) {
       violations.push("Invalid quantity.");
+    } else if (Number.isSafeInteger(row.dish.price) && row.dish.price >= 0) {
+      total += row.dish.price * row.quantity;
+    } else {
+      violations.push("Invalid dish price metadata.");
     }
     if (!["veg", "egg", "nonveg"].includes(row.dish.veg_type)) {
       violations.push("Unknown diet classification.");
@@ -232,6 +237,11 @@ export function independentlyCheckCart(
     if (profile.diet === "eggetarian" && !["veg", "egg"].includes(row.dish.veg_type)) {
       violations.push("Eggetarian restriction violated.");
     }
+  }
+
+  if (profile.budget !== null &&
+      (!Number.isSafeInteger(profile.budget) || total > profile.budget)) {
+    violations.push("Order budget exceeded or invalid.");
   }
 
   return { safe: violations.length === 0, violations: [...new Set(violations)] };

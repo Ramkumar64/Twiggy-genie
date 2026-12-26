@@ -73,7 +73,7 @@ Every cart add, preview and place invokes the contract. A separate `independentl
 - Cart rules persist between tool calls.
 - Preview creates an expiring 10-minute confirmation bound to user, cart, cart version, total, cart rules, saved profile, delivery location and ETA.
 - Orders above ₹2,000 require `acknowledgeHighValue=true` on a second preview after the customer has explicitly acknowledged the warning.
-- `place_order_with_confirmation` locks the confirmation and cart, checks expiry, single-use, cart version, total, rule fingerprint, ETA and restaurant availability, then creates the order and item snapshots in one PostgreSQL transaction.
+- `place_order_with_confirmation` locks the confirmation, cart and profile; checks expiry, single-use, cart version, total, rule/profile snapshot equality, ETA, diet, allergens, budget and restaurant availability; then creates order/item snapshots and consumes the confirmation in one PostgreSQL transaction.
 - A confirmation is marked used within the same transaction. Parallel calls cannot consume it twice.
 - Cancellation is allowed only while status is `placed`; order reads are scoped to the authenticated owner.
 
@@ -99,8 +99,17 @@ The dataset defines ETA as preparation minutes plus travel minutes from restaura
 
 ## Current limitations
 
-- Commerce migrations have been committed but still require application to the connected Supabase project.
+- The seven commerce migrations have been applied to the connected Supabase project; the latest deployment still requires live MCP/Genie acceptance tests.
 - The OpenAI API key must be configured in local and Vercel server environments before Genie can operate.
 - All eight MCP tools are implemented but only the original health tool has been verified live.
 - ETA is a heuristic rather than live road routing.
 - Full 40-intent end-to-end evaluations and live hidden-test/concurrency verification are pending.
+
+
+## Supabase security-advisor notes
+
+- Commerce, cart, order, confirmation and rate-limit tables have RLS enabled and no `anon`/`authenticated` grants or policies; they are accessed only through server-only service-role code. Do not add browser access without owner-scoped policies.
+- `resolve_mcp_token(text)` remains callable by `anon` intentionally: an MCP bearer request starts with the publishable key and no Supabase user session. The input is a SHA-256 token hash, only a matching non-expired/non-revoked token returns the user identity, and authenticated execution is revoked.
+- MCP token management `SECURITY DEFINER` functions are callable by authenticated users only and bind every operation to `auth.uid()`; the table itself remains inaccessible to browser roles.
+- The auth signup trigger function is restricted to the Supabase auth admin role; the RLS auto-enable event trigger is not directly executable by browser roles. The health-check function has an empty search path.
+- Supabase Auth leaked-password protection remains disabled and should be enabled in the Auth password security settings.

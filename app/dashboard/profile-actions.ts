@@ -26,13 +26,17 @@ export async function saveDeliveryLocation(formData: FormData): Promise<Delivery
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return { success: false, error: "Your session expired. Sign in again." };
 
-  const { error } = await adminSupabase.from("profiles").update({
-    delivery_address: address,
-    delivery_lat: lat,
-    delivery_lng: lng,
-  }).eq("id", user.id);
+  const { error } = await adminSupabase.rpc("save_delivery_location", {
+    p_user_id: user.id,
+    p_delivery_address: address,
+    p_delivery_lat: lat,
+    p_delivery_lng: lng,
+  });
 
   if (error) {
+    if (error.code === "55000") {
+      return { success: false, error: "Finish your active cart before changing your delivery location. Your current cart has not been changed." };
+    }
     console.error("Delivery location update failed:", { code: error.code, message: error.message });
     return { success: false, error: "Could not save your delivery location. Apply the latest Supabase commerce migration and try again." };
   }

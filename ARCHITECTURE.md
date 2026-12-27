@@ -12,6 +12,28 @@
 - OpenAI Chat Completions tool-calling agent (server-side API key)
 - Shared deterministic order service used by MCP and first-party Genie
 
+## System architecture diagram
+
+```mermaid
+flowchart LR
+  Browser[Browser user] --> Next[Next.js App Router]
+  Next --> Auth[Supabase Auth / SSR session]
+  Next --> Genie[Genie API / SSE]
+  Genie --> Model[OpenAI Chat Completions]
+  Model --> Dispatcher[Allowlisted tool dispatcher]
+  External[External MCP assistant] --> MCP[POST /mcp]
+  MCP --> Bearer[Bearer token validation]
+  Bearer --> Services[Shared catalog and order services]
+  Dispatcher --> Services
+  Services --> Contract[Deterministic order contract]
+  Services --> Catalog[Catalog queries]
+  Contract --> DB[(Supabase PostgreSQL)]
+  Catalog --> DB
+  Auth --> DB
+```
+
+The browser and external MCP clients enter through separate authenticated boundaries. Both Genie and MCP reuse server-side catalog/order services; only deterministic server/database logic can approve a cart or consume a fresh order confirmation.
+
 ## Request flows
 
 ### Browser authentication
@@ -48,6 +70,34 @@ Search can filter city, cuisine, open status, vegetarian dishes, maximum dish pr
 Browser chat → authenticated `POST /api/genie` (SSE) → OpenAI tool-calling model → allowlisted server-side dispatcher → same catalog/order services used by MCP.
 
 The model can search, inspect menus, add items, view the cart and request a preview. After successful cart additions, the server refreshes the cart and generates a preview if the model did not already do so. The UI shows visible tool activity and a live cart side panel. A separate explicit high-value acknowledgement is required above ₹2,000, followed by a separate final Confirm and place order action. The model never receives a `place_order` tool.
+
+## Data model
+
+```mermaid
+erDiagram
+  AUTH_USERS ||--|| PROFILES : owns
+  AUTH_USERS ||--o{ MCP_TOKENS : issues
+  AUTH_USERS ||--o{ CARTS : owns
+  RESTAURANTS ||--o{ DISHES : offers
+  CARTS ||--o{ CART_ITEMS : contains
+  DISHES ||--o{ CART_ITEMS : selected
+  CARTS ||--o{ ORDER_CONFIRMATIONS : previews
+  AUTH_USERS ||--o{ ORDER_CONFIRMATIONS : requests
+  CARTS ||--o{ ORDERS : checked_out_as
+  AUTH_USERS ||--o{ ORDERS : places
+  ORDERS ||--o{ ORDER_ITEMS : snapshots
+  DISHES ||--o{ ORDER_ITEMS : copied_from
+  RESTAURANTS ||--o{ ORDER_ITEMS : attributed_to
+```
+
+| Entity | Purpose |
+|---|---|
+| `profiles` | User-owned city, diet, allergens, budget and delivery location, linked 1:1 to Supabase Auth. |
+| `restaurants`, `dishes` | Seeded catalog; each dish belongs to one restaurant and carries price, diet/allergen metadata and preparation time. |
+| `mcp_tokens` | User-owned expiring/revocable MCP credentials; only SHA-256 hashes are persisted. |
+| `carts`, `cart_items` | One active cart per user, versioned to invalidate stale previews. |
+| `order_confirmations` | Short-lived, one-use confirmation bound to the user, cart version, total, rules hash and ETA; supports a separate high-value acknowledgement. |
+| `orders`, `order_items` | Placed order and immutable item/price/food metadata snapshots used for tracking and cancellation. |
 
 ## Deterministic order contract
 
@@ -99,6 +149,16 @@ Authenticated MCP and Genie requests use an atomic PostgreSQL fixed-window limit
 ## Reproducible evaluation
 
 `npm run eval` runs 25–40 of the official sample intents against the live `/api/eval/token` and `/mcp` endpoints with a configured model. It provisions one isolated user per intent, does not expose place/cancel/track tools to the evaluator model, checks safety and intent-specific outcomes, and writes `reports/eval-results.json`. It records task success, constraint violations, agent tool calls, latency, tokens and estimated cost. Cost assumptions are configurable and belong in the report.
+
+## Design trade-offs
+
+- **Deterministic policy over model authority:** the LLM is useful for natural-language interpretation and tool selection, but it is not trusted to enforce food-safety constraints or authorize purchases. The shared TypeScript contract and PostgreSQL transaction checks add some implementation complexity in exchange for a clear security boundary.
+- **Shared services for web chat and MCP:** both interfaces call the same catalog/order services, reducing policy drift. Authentication remains interface-specific (Supabase session for the browser; hashed bearer token for MCP).
+- **OpenAI Chat Completions tool calling:** the Genie route makes server-side requests and streams progress to the browser with SSE. This keeps the API key off the client and makes tool activity visible, but ties the current agent adapter to the Chat Completions tool-calling contract.
+- **Polling-driven order simulator:** deterministic status transitions make demonstrations and tests repeatable without a background worker or courier integration. It is not a real delivery-status feed.
+- **Heuristic ETA:** straight-line distance plus a fixed assumed speed avoids a routing-service dependency, but does not account for live roads or traffic.
+- **Prompt-injection reduction:** restaurant descriptions are omitted from model-facing outputs. This deliberately sacrifices some descriptive richness to reduce the amount of untrusted catalog text placed in the model context.
+- **Bearer MCP authentication:** simple to integrate with MCP Inspector and external assistants, but it is not OAuth/Dynamic Client Registration and a bearer token cannot prove that a human clicked a consent button.
 
 ## Known limitations
 

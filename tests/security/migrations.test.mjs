@@ -130,11 +130,12 @@ test("redundant indexes are removed without dropping useful lookup indexes", () 
   assert.doesNotMatch(indexCleanup, /drop index if exists public\.restaurants_open_city_idx/i);
 });
 
-test("one-run setup script includes every dated commerce migration", () => {
-  for (let day = 1; day <= 14; day += 1) {
+test("one-run setup script includes all applied commerce migrations", () => {
+  for (let day = 1; day <= 13; day += 1) {
     const stamp = String(day).padStart(2, "0");
     assert.ok(setup.includes(`2026122700${stamp}00_`), `Missing migration 2026122700${stamp}00`);
   }
+  assert.ok(setup.includes("20261227120101_require_default_food_budget.sql"), "Missing applied profile preferences migration");
 });
 
 

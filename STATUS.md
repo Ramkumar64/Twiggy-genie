@@ -7,8 +7,8 @@ Last verified: 27 December 2026 (Asia/Kolkata)
 - [x] GitHub repository is public: https://github.com/Ramkumar64/Twiggy-genie
 - [x] Repository was created on 24 December 2026, after the 21 December 2026 unlock cutoff.
 - [x] PR #2 was merged to `main`: https://github.com/Ramkumar64/Twiggy-genie/pull/2
-- [x] Latest source commit on `main` and deployed to Production: `21143e28fb448430f2393f4597b126351302cac6` (AI-usage documentation-only commit; application code is unchanged from the previously tested build).
-- [x] Latest Production deployment is READY: `dpl_GmUq8CpmUHeE8bUmXTYmKZP5yNUx`, built from commit `21143e28fb448430f2393f4597b126351302cac6`.
+- [x] Application-code release deployed from commit `21143e28fb448430f2393f4597b126351302cac6`; subsequent submission-status and README commits are documentation-only and do not change runtime code.
+- [x] Production deployment for the current application-code release was verified READY: `dpl_GmUq8CpmUHeE8bUmXTYmKZP5yNUx` (commit `21143e28fb448430f2393f4597b126351302cac6`). Later commits only update Markdown documentation.
 - [x] Canonical production URL is assigned: https://twiggy-food-agent.vercel.app
 - [x] `/login` returns HTTP 200 and renders the signup/sign-in page.
 - [x] `/api/health` returns HTTP 200 with `{"status":"ok","database":"connected"}`.
@@ -23,7 +23,7 @@ Last verified: 27 December 2026 (Asia/Kolkata)
 - [x] A fresh Production deployment was triggered after that environment entry was added and is now READY.
 - [ ] A real signed-in browser conversation with Genie has not yet been independently exercised in this verification session. The Vercel secret value is hidden, so its correctness cannot be confirmed by reading it back.
 - [ ] The official 25–40 intent LLM evaluation has not yet been run after adding the key. No task-success score or evaluation report is claimed. Preserve the unedited `reports/eval-results.json` once the evaluation is run.
-- [ ] A full signed-in Genie conversation and the official LLM evaluation are not yet independently evidenced in this status record; incognito access confirmation alone is not treated as proof of model/tool-call evaluation.
+- [ ] The official 25–40 intent LLM evaluation has not yet been run after adding the key. No task-success score or evaluation report is claimed. Preserve the unedited `reports/eval-results.json` once the evaluation is run. The developer's incognito confirmation is recorded separately and is not treated as an evaluation result.
 
 ## MCP and commerce verification
 
@@ -49,7 +49,7 @@ Last verified: 27 December 2026 (Asia/Kolkata)
 - [x] `npm test`: 68 tests passed on the verified application-code commit.
 - [x] `npm run lint`: passed.
 - [x] `npm run build`: passed locally with build-only Supabase placeholders; Vercel Production build and the fresh environment-variable redeployment completed successfully.
-- [x] Latest GitHub Actions CI run for `main` passed (run `52111438014`, commit `21143e28fb448430f2393f4597b126351302cac6`): https://github.com/Ramkumar64/Twiggy-genie/actions/runs/52111438014
+- [x] GitHub Actions CI passed for the application-code release commit `21143e28fb448430f2393f4597b126351302cac6` (run `52111438014`): https://github.com/Ramkumar64/Twiggy-genie/actions/runs/52111438014. Follow-up README/STATUS-only commits also trigger CI.
 
 ## Submission checklist
 

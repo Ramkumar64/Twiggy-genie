@@ -7,8 +7,8 @@ Last verified: 27 December 2026 (Asia/Kolkata)
 - [x] GitHub repository is public: https://github.com/Ramkumar64/Twiggy-genie
 - [x] Repository was created on 24 December 2026, after the 21 December 2026 unlock cutoff.
 - [x] PR #2 was merged to `main`: https://github.com/Ramkumar64/Twiggy-genie/pull/2
-- [x] Latest source commit deployed: `058e3ce0c7a41f64fbf36a619aac4cd978303fd3` (documentation/status-only commit; application code remains from the previously verified application commit `7e08326e9817dadc0c50f8ccc0a7334e6045dcd4`).
-- [x] Fresh Production redeployment after adding the OpenAI environment entry is READY: deployment `dpl_7weoQtV3MRMzP3sPDMD1Hp9xVGzP`.
+- [x] Latest source commit on `main` and deployed to Production: `21143e28fb448430f2393f4597b126351302cac6` (AI-usage documentation-only commit; application code is unchanged from the previously tested build).
+- [x] Latest Production deployment is READY: `dpl_GmUq8CpmUHeE8bUmXTYmKZP5yNUx`, built from commit `21143e28fb448430f2393f4597b126351302cac6`.
 - [x] Canonical production URL is assigned: https://twiggy-food-agent.vercel.app
 - [x] `/login` returns HTTP 200 and renders the signup/sign-in page.
 - [x] `/api/health` returns HTTP 200 with `{"status":"ok","database":"connected"}`.
@@ -23,6 +23,7 @@ Last verified: 27 December 2026 (Asia/Kolkata)
 - [x] A fresh Production deployment was triggered after that environment entry was added and is now READY.
 - [ ] A real signed-in browser conversation with Genie has not yet been independently exercised in this verification session. The Vercel secret value is hidden, so its correctness cannot be confirmed by reading it back.
 - [ ] The official 25–40 intent LLM evaluation has not yet been run after adding the key. No task-success score or evaluation report is claimed. Preserve the unedited `reports/eval-results.json` once the evaluation is run.
+- [ ] A full signed-in Genie conversation and the official LLM evaluation are not yet independently evidenced in this status record; incognito access confirmation alone is not treated as proof of model/tool-call evaluation.
 
 ## MCP and commerce verification
 
@@ -48,7 +49,7 @@ Last verified: 27 December 2026 (Asia/Kolkata)
 - [x] `npm test`: 68 tests passed on the verified application-code commit.
 - [x] `npm run lint`: passed.
 - [x] `npm run build`: passed locally with build-only Supabase placeholders; Vercel Production build and the fresh environment-variable redeployment completed successfully.
-- [x] Latest GitHub Actions run for the latest source commit passed: https://github.com/Ramkumar64/Twiggy-genie/actions/runs/52105864253
+- [x] Latest GitHub Actions CI run for `main` passed (run `52111438014`, commit `21143e28fb448430f2393f4597b126351302cac6`): https://github.com/Ramkumar64/Twiggy-genie/actions/runs/52111438014
 
 ## Submission checklist
 
@@ -56,7 +57,7 @@ Last verified: 27 December 2026 (Asia/Kolkata)
 - [x] Live production link is deployed and health-checked.
 - [x] README includes setup, environment variables, judge signup guidance, feature status and AI usage disclosure link.
 - [x] Architecture document includes system/data diagrams, key entities and trade-offs.
-- [ ] Verify the live site and Genie chat in an incognito/private browser session.
+- [x] Incognito/private-window access confirmed by the developer: the live app opens and works in an incognito session. This is developer-reported confirmation; no separate automated browser artifact is stored in this repository.
 - [ ] Run and preserve the official 25–40 intent LLM evaluation report.
 - [ ] Inspect the complete Git history for accidental secrets. The repository ignores local `.env*` files, but that alone does not prove no secret was committed in the past.
 - [ ] Enable Supabase Auth leaked-password protection if it remains disabled in the project's Auth password-security settings.

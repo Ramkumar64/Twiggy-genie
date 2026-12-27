@@ -26,7 +26,7 @@ See [STATUS.md](./STATUS.md) for what has been verified, what is awaiting live t
 
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY` — server only; never commit or expose in a browser.
+   - `SUPABASE_SERVICE_KEY` — preferred server-only Supabase secret key (the legacy `SUPABASE_SERVICE_ROLE_KEY` name is also accepted); never commit or expose it in a browser.
    - `NEXT_PUBLIC_SITE_URL`
    - `OPENAI_API_KEY` — server only; required by Genie and the end-to-end evaluator.
    - Optional: `OPENAI_MODEL` (defaults to `gpt-4o-mini`).

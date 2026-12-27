@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { adminSupabase } from "@/lib/supabase/admin";
 
@@ -33,12 +33,15 @@ export async function POST(request: Request) {
     return Response.json({ error: "Profile must include a supported diet, allergens array and city; budget must be a positive integer." }, { status: 400 });
   }
 
+  const serviceKey = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!serviceKey) {
+    return Response.json({ error: "Server Supabase configuration is missing." }, { status: 503 });
+  }
+
   const ip = request.headers.get("x-real-ip") ??
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
     "unknown";
-  const ipHash = createHash("sha256")
-    .update(`${process.env.SUPABASE_SERVICE_ROLE_KEY}:${ip}`)
-    .digest("hex");
+  const ipHash = createHmac("sha256", serviceKey).update(ip).digest("hex");
   const { data: allowed, error: rateLimitError } = await adminSupabase.rpc("consume_eval_token_rate_limit", {
     p_ip_hash: ipHash,
     p_limit: 100,
@@ -61,8 +64,7 @@ export async function POST(request: Request) {
     });
   }
 
-  const userSuffix = randomUUID();
-  const email = `twiggy-eval-${userSuffix}@example.com`;
+  const email = `twiggy-eval-${randomUUID()}@example.com`;
   const password = randomBytes(32).toString("base64url");
   const { data: created, error: createError } = await adminSupabase.auth.admin.createUser({
     email,
@@ -77,17 +79,18 @@ export async function POST(request: Request) {
 
   const userId = created.user.id;
   const location = evaluationLocations[parsed.data.city];
-  const { data: savedProfile, error: profileError } = await adminSupabase.from("profiles").update({
-    city: parsed.data.city,
-    diet: parsed.data.diet,
-    allergens: parsed.data.allergens,
-    budget: parsed.data.budget ?? 500,
-    delivery_address: `Synthetic evaluation location, ${parsed.data.city}`,
-    delivery_lat: location.lat,
-    delivery_lng: location.lng,
-  }).eq("id", userId).select("id").single();
+  const { error: profileError } = await adminSupabase.rpc("provision_eval_profile", {
+    p_user_id: userId,
+    p_city: parsed.data.city,
+    p_diet: parsed.data.diet,
+    p_allergens: parsed.data.allergens,
+    p_budget: parsed.data.budget ?? 500,
+    p_delivery_address: `Synthetic evaluation location, ${parsed.data.city}`,
+    p_delivery_lat: location.lat,
+    p_delivery_lng: location.lng,
+  });
 
-  if (profileError || !savedProfile) {
+  if (profileError) {
     console.error("Eval profile provisioning failed:", { code: profileError.code, message: profileError.message });
     await adminSupabase.auth.admin.deleteUser(userId);
     return Response.json({ error: "Could not provision the evaluation profile." }, { status: 500 });
@@ -96,11 +99,11 @@ export async function POST(request: Request) {
   const token = `tg_live_${randomBytes(32).toString("base64url")}`;
   const tokenHash = createHash("sha256").update(token).digest("hex");
   const expiresAt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
-  const { error: tokenError } = await adminSupabase.from("mcp_tokens").insert({
-    user_id: userId,
-    token_hash: tokenHash,
-    label: "hackathon-eval",
-    expires_at: expiresAt,
+  const { error: tokenError } = await adminSupabase.rpc("create_eval_mcp_token", {
+    p_user_id: userId,
+    p_token_hash: tokenHash,
+    p_label: "hackathon-eval",
+    p_expires_at: expiresAt,
   });
   if (tokenError) {
     console.error("Eval MCP token provisioning failed:", { code: tokenError.code, message: tokenError.message });

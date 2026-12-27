@@ -17,7 +17,7 @@ The model can search the official menu and request cart changes. TypeScript poli
 - Atomic versioned cart updates, ten-minute one-use confirmations, transactional placement, owner-scoped tracking/cancellation and an order-status simulator.
 - Food-safety guardrails in code, plus an independent raw-cart checker. Restaurant descriptions are intentionally not sent to the model because some contain prompt-injection text.
 
-See [STATUS.md](./STATUS.md) for what has been verified, what is awaiting live testing, and known limitations.
+See [STATUS.md](./STATUS.md) for the verification record, [ARCHITECTURE.md](./ARCHITECTURE.md) for system/data diagrams and trade-offs, and [AI_USAGE.md](./AI_USAGE.md) for the AI usage disclosure.
 
 ## Quick start
 
@@ -38,28 +38,32 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`, sign up, choose your city/diet/allergens/default budget in the dashboard, save a delivery address and map coordinates, then open Genie.
+Open `http://localhost:3000`, create an account, complete email confirmation if Supabase Auth requires it, choose your city/diet/allergens/default budget in the dashboard, save a delivery address and map coordinates, then open Genie.
+
+## Judge access and test logins
+
+There is no shared static judge username/password committed to the repository. Judges should use **Create your account** on the live login page and sign in with an email address they control. Complete the Supabase email-confirmation step if it is enabled for the deployment. After signing in, set a supported city, food preferences, budget and delivery address in the dashboard before using Genie.
+
+For a quick first-party AI smoke check, send: `Find 3 vegetarian restaurants in Chennai within ₹300. Do not add anything to my cart.` A successful run should show the restaurant-search tool activity and return catalog-backed options without changing the cart.
+
+For external MCP evaluation, use the disposable-token flow in the MCP section below. Do not reuse or publish a personal MCP bearer token. The evaluator token endpoint provisions isolated synthetic users and is not a replacement for normal judge signup.
+
+## Current feature and verification status
+
+- **Production web app:** deployed at [twiggy-food-agent.vercel.app](https://twiggy-food-agent.vercel.app); health endpoint returns database-connected status.
+- **MCP commerce:** the production smoke run has verified discovery and exercise of all eight required MCP tools, synthetic order lifecycle, cancellation and cross-user isolation.
+- **Automated checks:** 68 deterministic tests passed; lint, build and the latest GitHub Actions run passed. See [STATUS.md](./STATUS.md) for commit/deployment IDs and scope.
+- **OpenAI Genie:** server-side integration is implemented. The `OPENAI_API_KEY` environment entry has been added to Vercel Production and Preview, and a fresh Production deployment is ready. A signed-in live Genie conversation and the official 25–40 intent LLM evaluation still need to be run; do not represent those as passed until the report exists.
 
 ## Database setup
 
-Create the catalog, profile and MCP-token tables and import the official dataset first. Then apply all fourteen dated commerce migrations in timestamp order, or run `supabase/SETUP_COMMERCE.sql` once in Supabase SQL Editor:
+For a fresh Supabase project:
 
-- `20261227000100_create_commerce.sql`
-- `20261227000200_harden_delivery_coordinates.sql`
-- `20261227000300_add_mcp_rate_limit.sql`
-- `20261227000400_validate_order_snapshot_in_transaction.sql`
-- `20261227000500_add_commerce_fk_indexes.sql`
-- `20261227000600_restrict_internal_function_execution.sql`
-- `20261227000700_tighten_order_snapshot_validation.sql`
-- `20261227000800_reject_mutations_on_placed_cart.sql`
-- `20261227000900_atomic_cart_and_high_value_ack.sql`
-- `20261227001000_allow_safe_cart_cascade_and_lock_profile.sql`
-- `20261227001100_remove_redundant_indexes.sql`
-- `20261227001200_add_eval_tokens_and_order_simulator.sql`
-- `20261227001300_make_order_lifecycle_deterministic.sql`
-- `20261227120101_require_default_food_budget.sql`
+1. Apply **every** SQL migration in `supabase/migrations/` in ascending filename/timestamp order. Do not skip the smaller timestamped hardening, permission or profile-lock migrations.
+2. Import the official catalog seed from `data/seed/catalog_seed.sql` after the catalog tables exist.
+3. Configure the server-only Supabase secret in the deployment environment. Never expose it to the browser or MCP clients.
 
-The lifecycle migration adds the deterministic order-status simulator and bounded evaluation-token provisioning. Migration 014 sets a ₹500 default budget for existing and new profiles and provides an owner-verified, service-role-only preference update RPC. Food preference changes are blocked while the active cart contains items; changing city clears the old delivery address and coordinates. Never expose the service-role key to MCP clients.
+The checked-in migration sequence includes the catalog, profile and MCP-token foundation as well as commerce, rate-limiting, order-confirmation, evaluator, permission-hardening and default-budget migrations. The latest production database was verified with the final migration applied. Migration `20261227120101_require_default_food_budget.sql` sets the ₹500 default budget and adds server-only profile preference/location update RPCs. Preference changes are blocked while the active cart contains items; changing city clears the old delivery address and coordinates. Do not apply a consolidated SQL setup script and the individual migrations on top of each other.
 
 ## MCP connection
 
@@ -143,6 +147,10 @@ The report is written to `reports/eval-results.json` and includes task success, 
 
 ## Deployment checklist
 
+- Confirm the repository is public and inspect the complete Git history for accidentally committed credentials; `.gitignore` does not remove secrets that were committed in the past.
+- Verify judge signup and a real signed-in Genie chat in a private/incognito browser session.
+- Run the official 25–40 intent LLM evaluation and preserve the unedited `reports/eval-results.json` before claiming an evaluation score.
+
 - Make the production app and `/mcp` publicly reachable for judges; keep secrets server-side.
 - Configure `OPENAI_API_KEY` in Vercel Production and Preview.
 - Apply the latest migration before enabling the evaluator endpoint.
@@ -150,6 +158,10 @@ The report is written to `reports/eval-results.json` and includes task success, 
 - Run at least 25 (preferably all 40) official intents and include the unaltered JSON report.
 - Verify all eight tools in MCP Inspector with an evaluation token.
 - Run the confirmation replay, changed-cart/profile, cross-user, allergen, budget, closed-restaurant and concurrent-placement checks before claiming those live checks passed.
+
+## AI usage disclosure
+
+See [AI_USAGE.md](./AI_USAGE.md) for the development-assistance disclosure and a separate description of the OpenAI model used at runtime. Update it if any listed tool or activity does not match the actual work before submission.
 
 ## Walkthrough thesis
 

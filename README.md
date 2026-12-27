@@ -57,7 +57,7 @@ Create the catalog, profile and MCP-token tables and import the official dataset
 - `20261227001100_remove_redundant_indexes.sql`
 - `20261227001200_add_eval_tokens_and_order_simulator.sql`
 - `20261227001300_make_order_lifecycle_deterministic.sql`
-- `20261227001400_require_default_food_budget.sql`
+- `20261227120101_require_default_food_budget.sql`
 
 The lifecycle migration adds the deterministic order-status simulator and bounded evaluation-token provisioning. Migration 014 sets a ₹500 default budget for existing and new profiles and provides an owner-verified, service-role-only preference update RPC. Food preference changes are blocked while the active cart contains items; changing city clears the old delivery address and coordinates. Never expose the service-role key to MCP clients.
 

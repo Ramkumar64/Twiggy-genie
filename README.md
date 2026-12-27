@@ -52,7 +52,7 @@ For external MCP evaluation, use the disposable-token flow in the MCP section be
 
 - **Production web app:** deployed at [twiggy-food-agent.vercel.app](https://twiggy-food-agent.vercel.app); health endpoint returns database-connected status.
 - **MCP commerce:** the production smoke run has verified discovery and exercise of all eight required MCP tools, synthetic order lifecycle, cancellation and cross-user isolation.
-- **Automated checks:** 68 deterministic tests passed; lint, build and the latest GitHub Actions run passed. See [STATUS.md](./STATUS.md) for commit/deployment IDs and scope.
+- **Automated checks:** 68 deterministic tests passed; lint, build and GitHub Actions passed for the application-code release. Follow-up documentation changes also run CI. See [STATUS.md](./STATUS.md) for exact commit/deployment scope.
 - **OpenAI Genie:** server-side integration is implemented. The `OPENAI_API_KEY` environment entry has been added to Vercel Production and Preview, and the latest Production deployment is READY. The developer confirmed that the live app works in an incognito/private browser session. The official 25–40 intent LLM evaluation has not yet been run; do not claim an evaluation score until the unedited report exists.
 
 ## Database setup

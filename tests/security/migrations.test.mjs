@@ -142,7 +142,11 @@ test("profile preferences use a safe default budget, enforce a cart guard and cl
   assert.match(foodPreferences, /alter column budget set default 500/);
   assert.match(foodPreferences, /alter column budget set not null/);
   assert.ok(foodPreferences.includes("revoke update on table public.profiles from public, anon, authenticated"));
-  assert.ok(profileActions.includes('adminSupabase.from("profiles").update'));
+  assert.match(profileActions, /rpc\("save_delivery_location"/);
+  assert.match(foodPreferences, /public\.save_delivery_location/);
+  assert.match(foodPreferences, /Finish your active cart before changing delivery location/);
+  assert.match(foodPreferences, /revoke all on function public\.save_delivery_location[\s\S]*?from public, anon, authenticated/);
+  assert.match(foodPreferences, /grant execute on function public\.save_delivery_location[\s\S]*?to service_role/);
   assert.match(foodPreferences, /from public\.carts[\s\S]*?for update/);
   assert.match(foodPreferences, /Finish your active cart before changing food preferences/);
   assert.match(foodPreferences, /delivery_address = null[\s\S]*?delivery_lat = null[\s\S]*?delivery_lng = null/);

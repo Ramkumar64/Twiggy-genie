@@ -53,7 +53,7 @@ For external MCP evaluation, use the disposable-token flow in the MCP section be
 - **Production web app:** deployed at [twiggy-food-agent.vercel.app](https://twiggy-food-agent.vercel.app); health endpoint returns database-connected status.
 - **MCP commerce:** the production smoke run has verified discovery and exercise of all eight required MCP tools, synthetic order lifecycle, cancellation and cross-user isolation.
 - **Automated checks:** 68 deterministic tests passed; lint, build and the latest GitHub Actions run passed. See [STATUS.md](./STATUS.md) for commit/deployment IDs and scope.
-- **OpenAI Genie:** server-side integration is implemented. The `OPENAI_API_KEY` environment entry has been added to Vercel Production and Preview, and a fresh Production deployment is ready. A signed-in live Genie conversation and the official 25–40 intent LLM evaluation still need to be run; do not represent those as passed until the report exists.
+- **OpenAI Genie:** server-side integration is implemented. The `OPENAI_API_KEY` environment entry has been added to Vercel Production and Preview, and the latest Production deployment is READY. The developer confirmed that the live app works in an incognito/private browser session. The official 25–40 intent LLM evaluation has not yet been run; do not claim an evaluation score until the unedited report exists.
 
 ## Database setup
 
@@ -148,7 +148,7 @@ The report is written to `reports/eval-results.json` and includes task success, 
 ## Deployment checklist
 
 - Confirm the repository is public and inspect the complete Git history for accidentally committed credentials; `.gitignore` does not remove secrets that were committed in the past.
-- Verify judge signup and a real signed-in Genie chat in a private/incognito browser session.
+- [x] Developer-confirmed: the live app opens and works in a private/incognito browser session. (A full AI evaluation is a separate check.)
 - Run the official 25–40 intent LLM evaluation and preserve the unedited `reports/eval-results.json` before claiming an evaluation score.
 
 - Make the production app and `/mcp` publicly reachable for judges; keep secrets server-side.

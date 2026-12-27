@@ -262,7 +262,19 @@ button, input { font: inherit; }
 
 /* First-party Genie chat */
 .genie-page-content { max-width: 900px; }
-.genie-layout { display: grid; gap: 14px; }
+.genie-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 14px; align-items: start; }
+.genie-conversation { grid-column: 1; grid-row: 1; }
+.genie-cart-panel { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.genie-composer, .genie-disclaimer { grid-column: 1; }
+.genie-cart-heading, .genie-cart-total { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.genie-cart-heading span, .genie-cart-list small, .genie-cart-empty { color: var(--muted); font-size: 12px; }
+.genie-cart-empty { line-height: 1.5; }
+.genie-cart-list { list-style: none; padding: 0; margin: 14px 0; display: grid; gap: 12px; }
+.genie-cart-list li { display: flex; align-items: start; justify-content: space-between; gap: 8px; font-size: 12px; }
+.genie-cart-list li div { display: grid; gap: 3px; }
+.genie-cart-list li b { white-space: nowrap; }
+.genie-cart-total { border-top: 1px solid var(--line); padding-top: 12px; font-size: 14px; }
+.genie-cart-warning { color: #9a3412; font-size: 12px; line-height: 1.5; }
 .genie-conversation {
   display: grid;
   gap: 14px;
@@ -336,6 +348,11 @@ button, input { font: inherit; }
   font: inherit;
 }
 .genie-disclaimer { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+@media (max-width: 850px) {
+  .genie-layout { grid-template-columns: 1fr; }
+  .genie-conversation, .genie-cart-panel, .genie-composer, .genie-disclaimer { grid-column: 1; grid-row: auto; }
+  .genie-cart-panel { position: static; }
+}
 @media (max-width: 600px) {
   .genie-conversation { padding: 14px; max-height: 60vh; }
   .genie-message { max-width: 96%; }
@@ -351,3 +368,20 @@ button, input { font: inherit; }
   font-size: 13px;
   line-height: 1.7;
 }
+
+
+/* Saved food preference editor */
+.allergen-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.allergen-fieldset legend { font-weight: 700; margin-bottom: 8px; }
+.allergen-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.food-preferences .allergen-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border: 1px solid #deded8;
+  border-radius: 9px;
+  background: #fff;
+  font-weight: 500;
+}
+.food-preferences .allergen-option input { width: auto; margin: 0; accent-color: #235b3a; }

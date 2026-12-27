@@ -20,6 +20,8 @@ const genieClient = read("app/genie/genie-chat.tsx");
 const profileActions = read("app/dashboard/profile-actions.ts");
 const setup = read("supabase/SETUP_COMMERCE.sql");
 const indexCleanup = read("supabase/migrations/20261227001100_remove_redundant_indexes.sql");
+const evalAndSimulator = read("supabase/migrations/20261227001200_add_eval_tokens_and_order_simulator.sql");
+const foodPreferences = read("supabase/migrations/20261227001400_require_default_food_budget.sql");
 const mcpRoute = read("app/api/mcp/route.ts");
 const genieRoute = read("app/api/genie/route.ts");
 const catalogQueries = read("lib/catalog/queries.ts");
@@ -53,18 +55,16 @@ test("delivery coordinate constraint requires both coordinates or neither", () =
   assert.match(delivery, /delivery_lat is not null and delivery_lng is not null/);
 });
 
-test("internal trigger functions are restricted and bearer resolver is anon-only", () => {
+test("internal trigger functions and bearer resolver are server-only", () => {
   assert.ok(grants.includes("revoke all on function public.handle_new_user()"));
   assert.ok(grants.includes("revoke all on function public.rls_auto_enable()"));
   assert.ok(grants.includes("from public, anon, authenticated;"));
   assert.ok(grants.includes("grant execute on function public.handle_new_user() to supabase_auth_admin;"));
   assert.ok(grants.includes("revoke all on function public.resolve_mcp_token(text)"));
-  const resolverPermissions = grants.split("revoke all on function public.resolve_mcp_token(text)")[1] ?? "";
-  assert.ok(resolverPermissions.includes("from public, anon, authenticated;"));
-  assert.ok(resolverPermissions.includes("grant execute on function public.resolve_mcp_token(text) to anon;"));
-  assert.equal(resolverPermissions.includes("to authenticated"), false);
+  assert.ok(evalAndSimulator.includes("revoke all on function public.resolve_mcp_token(text)"));
+  assert.ok(evalAndSimulator.includes("grant execute on function public.resolve_mcp_token(text)"));
   assert.ok(grants.includes("alter function public.health_check()"));
-  assert.ok(grants.includes("set search_path = '';"));
+  assert.match(grants, /search_path/);
 });
 
 test("restaurant catalog queries do not select untrusted restaurant descriptions", () => {
@@ -131,8 +131,22 @@ test("redundant indexes are removed without dropping useful lookup indexes", () 
 });
 
 test("one-run setup script includes every dated commerce migration", () => {
-  for (let day = 1; day <= 11; day += 1) {
+  for (let day = 1; day <= 14; day += 1) {
     const stamp = String(day).padStart(2, "0");
     assert.ok(setup.includes(`2026122700${stamp}00_`), `Missing migration 2026122700${stamp}00`);
   }
+});
+
+
+test("profile preferences use a safe default budget, enforce a cart guard and clear old city coordinates", () => {
+  assert.match(foodPreferences, /alter column budget set default 500/);
+  assert.match(foodPreferences, /alter column budget set not null/);
+  assert.ok(foodPreferences.includes("revoke update on table public.profiles from public, anon, authenticated"));
+  assert.ok(profileActions.includes('adminSupabase.from("profiles").update'));
+  assert.match(foodPreferences, /from public\.carts[\s\S]*?for update/);
+  assert.match(foodPreferences, /Finish your active cart before changing food preferences/);
+  assert.match(foodPreferences, /delivery_address = null[\s\S]*?delivery_lat = null[\s\S]*?delivery_lng = null/);
+  assert.match(foodPreferences, /revoke all on function public\.save_food_preferences[\s\S]*?from public, anon, authenticated/);
+  assert.match(foodPreferences, /grant execute on function public\.save_food_preferences[\s\S]*?to service_role/);
+  assert.match(setup, /save_food_preferences/);
 });

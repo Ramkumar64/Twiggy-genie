@@ -1391,4 +1391,276 @@ drop index if exists public.cart_items_cart_idx;
 drop index if exists public.restaurants_city_idx;
 
 
+
+
+-- ===== supabase/migrations/20261227001200_add_eval_tokens_and_order_simulator.sql =====
+
+-- Complete the external evaluator contract and provide an isolated order lifecycle simulator.
+
+alter table public.orders
+  drop constraint if exists orders_status_check;
+alter table public.orders
+  add constraint orders_status_check
+  check (status in ('placed', 'accepted', 'preparing', 'out_for_delivery', 'delivered', 'cancelled'));
+
+create or replace function public.advance_order_status(
+  p_user_id uuid,
+  p_order_id uuid
+)
+returns text
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_status text;
+  v_now timestamptz := clock_timestamp();
+begin
+  if p_user_id is null or p_order_id is null then
+    raise exception 'A valid user and order are required.';
+  end if;
+
+  update public.orders o
+  set status = case
+    when v_now >= o.created_at + interval '75 seconds' then 'delivered'
+    when v_now >= o.created_at + interval '50 seconds' then 'out_for_delivery'
+    when v_now >= o.created_at + interval '25 seconds' then 'preparing'
+    when v_now >= o.created_at + interval '10 seconds' then 'accepted'
+    else 'placed'
+  end
+  where o.id = p_order_id
+    and o.user_id = p_user_id
+    and o.status not in ('cancelled', 'delivered')
+  returning o.status into v_status;
+
+  if v_status is null then
+    select o.status into v_status
+    from public.orders o
+    where o.id = p_order_id and o.user_id = p_user_id;
+  end if;
+
+  if v_status is null then
+    raise exception 'Order not found.';
+  end if;
+  return v_status;
+end;
+$$;
+
+revoke all on function public.advance_order_status(uuid, uuid)
+  from public, anon, authenticated;
+grant execute on function public.advance_order_status(uuid, uuid)
+  to service_role;
+
+-- The official evaluator provisions one disposable user per sample intent. Store only
+-- a keyed hash of the source IP and enforce a bounded provisioning window.
+create table if not exists public.eval_token_rate_limits (
+  ip_hash text primary key check (ip_hash ~ '^[a-f0-9]{64}$'),
+  window_started_at timestamptz not null,
+  request_count integer not null check (request_count >= 0)
+);
+
+alter table public.eval_token_rate_limits enable row level security;
+revoke all on public.eval_token_rate_limits from public, anon, authenticated;
+grant all on public.eval_token_rate_limits to service_role;
+
+create or replace function public.consume_eval_token_rate_limit(
+  p_ip_hash text,
+  p_limit integer,
+  p_window_seconds integer
+)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_now timestamptz := clock_timestamp();
+  v_count integer;
+begin
+  if p_ip_hash is null or p_ip_hash !~ '^[a-f0-9]{64}$'
+     or p_limit < 1 or p_limit > 500
+     or p_window_seconds < 1 or p_window_seconds > 86400 then
+    raise exception 'Invalid evaluation rate-limit arguments.';
+  end if;
+
+  insert into public.eval_token_rate_limits as current_window (
+    ip_hash, window_started_at, request_count
+  ) values (p_ip_hash, v_now, 1)
+  on conflict (ip_hash) do update
+  set window_started_at = case
+        when current_window.window_started_at + make_interval(secs => p_window_seconds) <= v_now
+          then v_now
+        else current_window.window_started_at
+      end,
+      request_count = case
+        when current_window.window_started_at + make_interval(secs => p_window_seconds) <= v_now
+          then 1
+        else current_window.request_count + 1
+      end
+  returning request_count into v_count;
+
+  return v_count <= p_limit;
+end;
+$$;
+
+revoke all on function public.consume_eval_token_rate_limit(text, integer, integer)
+  from public, anon, authenticated;
+grant execute on function public.consume_eval_token_rate_limit(text, integer, integer)
+  to service_role;
+
+-- Token verification now runs through the server-only Supabase service-role client.
+-- Remove direct public/anon/authenticated access to the SECURITY DEFINER resolver.
+revoke all on function public.resolve_mcp_token(text)
+  from public, anon, authenticated;
+grant execute on function public.resolve_mcp_token(text)
+  to service_role;
+
+
+-- ===== supabase/migrations/20261227001300_make_order_lifecycle_deterministic.sql =====
+
+-- Make the demo lifecycle deterministic: each authenticated track call advances one state.
+create or replace function public.advance_order_status(
+  p_user_id uuid,
+  p_order_id uuid
+)
+returns text
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_status text;
+begin
+  if p_user_id is null or p_order_id is null then
+    raise exception 'A valid user and order are required.';
+  end if;
+  update public.orders o
+  set status = case o.status
+    when 'placed' then 'accepted'
+    when 'accepted' then 'preparing'
+    when 'preparing' then 'out_for_delivery'
+    when 'out_for_delivery' then 'delivered'
+    else o.status
+  end
+  where o.id = p_order_id
+    and o.user_id = p_user_id
+    and o.status not in ('cancelled', 'delivered')
+  returning o.status into v_status;
+  if v_status is null then
+    select o.status into v_status from public.orders o
+    where o.id = p_order_id and o.user_id = p_user_id;
+  end if;
+  if v_status is null then raise exception 'Order not found.'; end if;
+  return v_status;
+end;
+$$;
+revoke all on function public.advance_order_status(uuid, uuid)
+  from public, anon, authenticated;
+grant execute on function public.advance_order_status(uuid, uuid)
+  to service_role;
+
 commit;
+
+-- Source migration: 20261227001400_require_default_food_budget.sql
+-- Migration 014: safe budget default and profile preference update.
+-- Give normal authenticated users a conservative default budget while retaining the ability to edit it.
+update public.profiles
+set budget = 500
+where budget is null;
+
+alter table public.profiles
+  alter column budget set default 500,
+  alter column budget set not null;
+
+alter table public.profiles
+  drop constraint if exists profiles_budget_check;
+
+alter table public.profiles
+  add constraint profiles_budget_check
+  check (budget between 1 and 100000);
+
+-- All profile mutations now go through authenticated server actions and RPCs.
+-- This prevents direct Data API updates from bypassing cart/profile snapshot checks.
+revoke update on table public.profiles from public, anon, authenticated;
+
+-- Keep the city, dietary preferences, and budget update atomic.
+-- A city change is rejected while the user has items in an active cart.
+-- A successful city change invalidates the saved delivery address and coordinates.
+create or replace function public.save_food_preferences(
+  p_user_id uuid,
+  p_city text,
+  p_diet text,
+  p_allergens text[],
+  p_budget integer
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_current_city text;
+  v_cart_id uuid;
+begin
+  if p_user_id is null
+     or p_city is null
+     or p_diet is null
+     or p_city not in ('Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune')
+     or p_diet not in ('veg', 'jain', 'eggetarian', 'nonveg')
+     or p_budget is null or p_budget not between 1 and 100000
+     or p_allergens is null
+     or cardinality(p_allergens) > 7
+     or exists (
+       select 1
+       from unnest(p_allergens) a
+       where a is null or a not in ('dairy', 'egg', 'gluten', 'peanut', 'shellfish', 'soy', 'tree_nut')
+     )
+  then
+    raise exception 'Invalid food preferences.' using errcode = '22023';
+  end if;
+
+  -- Lock the active cart before the profile, matching the order-mutation lock order.
+  select id into v_cart_id
+  from public.carts
+  where user_id = p_user_id and status = 'active'
+  for update;
+
+  if v_cart_id is not null and exists (
+    select 1 from public.cart_items where cart_id = v_cart_id
+  ) then
+    raise exception 'Finish your active cart before changing food preferences.' using errcode = '55000';
+  end if;
+
+  select city into v_current_city
+  from public.profiles
+  where id = p_user_id
+  for update;
+
+  if not found then
+    raise exception 'Food profile not found.' using errcode = 'P0002';
+  end if;
+
+  if v_current_city is distinct from p_city then
+    update public.profiles
+    set city = p_city,
+        diet = p_diet,
+        allergens = p_allergens,
+        budget = p_budget,
+        delivery_address = null,
+        delivery_lat = null,
+        delivery_lng = null
+    where id = p_user_id;
+  else
+    update public.profiles
+    set diet = p_diet,
+        allergens = p_allergens,
+        budget = p_budget
+    where id = p_user_id;
+  end if;
+end;
+$$;
+
+revoke all on function public.save_food_preferences(uuid, text, text, text[], integer)
+  from public, anon, authenticated;
+grant execute on function public.save_food_preferences(uuid, text, text, text[], integer)
+  to service_role;

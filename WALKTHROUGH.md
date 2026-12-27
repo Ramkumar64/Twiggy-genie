@@ -1,119 +1,101 @@
-# Twiggy Genie — Engineering Walkthrough
+# Twiggy Genie — 20-Minute Engineering Walkthrough
 
-## Product thesis
+## Opening thesis
 
-**The LLM interprets; deterministic code decides.** Twiggy Genie accepts natural-language food requests through MCP or its own web agent, but model output never overrides user constraints or database policy.
+**The LLM interprets; deterministic code decides.**
 
-## B0–B2 foundation
+Twiggy Genie lets a user order food from an external MCP-capable assistant or Genie in the browser. The model can discover restaurants, inspect dishes and request cart changes. It cannot override the saved profile, silently bypass safety checks or place an order from chat text alone.
 
-### What exists
+## 1. System architecture (2 minutes)
 
-- Next.js 16 App Router and React 19.
-- Supabase Auth with email confirmation, protected dashboard and cookie-based sessions.
-- Restaurant and dish catalog: 120 restaurants, 3,000 dishes.
-- User profiles with selected city and optional diet/allergens/budget.
-- MCP bearer tokens with high entropy, SHA-256 hashes at rest, expiry and revocation.
+- Next.js App Router and React.
+- Supabase Auth and Postgres for profiles, catalog, carts, confirmations and orders.
+- Remote Streamable HTTP MCP at `/mcp` (compatibility alias: `/api/mcp`).
+- Eight tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+- First-party Genie uses the same deterministic order services as MCP.
+- Official data: 120 restaurants, 3,000 dishes, 40 sample intents across six cities.
 
-### Important files
+## 2. Why the confirmation ID lives in code (3 minutes)
 
-- `lib/supabase/client.ts`, `server.ts`, `proxy.ts`: Supabase SSR clients and session refresh.
-- `app/dashboard/token-actions.ts`: one-time MCP token generation and user-owned token management.
-- `lib/mcp/auth.ts`: bearer token verification.
-- `supabase/migrations/20261224000300_create_mcp_tokens.sql`: token storage and secure token resolution.
+A model's claim that a customer said “yes” is untrusted text. A fresh confirmation UUID is created server-side by preview and tied to:
 
-### Decision / alternative
+- authenticated user and active cart,
+- cart version and total,
+- persisted cart rules and saved profile,
+- delivery address/coordinates and computed ETA,
+- ten-minute expiry and single-use state.
 
-Opaque random MCP tokens are used instead of exposing Supabase credentials to external assistants. Only hashes are stored, so a database read does not yield usable plaintext tokens.
+Final placement locks the confirmation, cart and profile inside PostgreSQL. The transaction rechecks the snapshots, total, restaurant availability and safety rules, writes order snapshots, then consumes the ID in the same transaction. A replay or a change after preview fails. Orders above ₹2,000 need a separate acknowledgement tied to the exact same preview state.
 
-## B3–B5 deterministic commerce
+## 3. How Genie decides ask versus act (3 minutes)
 
-### What exists on the implementation branch
+- Saved city is the default; it asks when an essential choice is ambiguous.
+- The model discovers current facts through tools instead of inventing IDs, prices or allergens.
+- A successful add triggers a full cart refresh and order preview.
+- The browser shows the live cart, tool trace and the entire preview.
+- A distinct user action is required for high-value acknowledgement and another for final placement.
+- The model never receives a `place_order` tool.
 
-- Safe catalog querying in `lib/catalog/queries.ts`.
-- Central contract in `lib/orders/rules.ts`.
-- Independent checker in `independentlyCheckCart`.
-- Cart/order operations in `lib/orders/service.ts`.
-- Commerce schema and atomic RPCs in `supabase/migrations/20261227000100_create_commerce.sql`, followed by snapshot binding, FK index and internal function-grant migrations.
+The goal is to keep the model useful for interpreting language while the application owns every consequential decision.
 
-### Important decisions
+## 4. Guardrails and prompt injection (3 minutes)
 
-- Saved allergens are unioned with requested allergens.
-- Saved diet preferences cannot be weakened by a tool/chat argument.
-- An explicit user budget replaces the default budget and is retained in cart rules.
-- Unknown allergen or diet metadata, closed restaurants, invalid quantities and unsupported ETA requirements fail closed.
-- Restaurant descriptions are never sent to the model; several dataset descriptions contain prompt-injection text.
-- Every add/preview/place operation re-runs the order contract.
-- An independent checker reads the cart item rows rather than trusting the contract's boolean result.
-- A cart version changes when items change. Preview creates a short-lived confirmation tied to the cart version, amount, saved profile, cart rules and ETA.
-- A cart-item trigger rejects writes once the parent cart is no longer active, closing the concurrent add-after-place race. The order-confirmation RPC locks confirmation, cart and current profile. It compares saved profile/rule snapshots, then rechecks diet, allergens, budget, ETA and availability before consuming the confirmation and creating the order/order-item snapshots in one transaction.
-- A second preview with high-value acknowledgement is required above ₹2,000.
-- External MCP callers cannot prove a human approved a purchase; the first-party web app uses a separate Confirm and place order button.
+- Saved diet is a hard constraint; requested diet cannot relax it.
+- Saved and requested allergens are unioned.
+- Budget, quantity, open status and ETA are checked in deterministic code.
+- Unknown diet/allergen metadata fails closed.
+- A second independent checker reads raw cart rows.
+- Restaurant descriptions are deliberately excluded from model-facing and MCP-facing catalog queries because they contain prompt-injection examples.
+- MCP bearer auth maps to one user; every cart/order operation receives that user ID.
+- Internal RPCs use restricted grants; service-role access remains server-only.
 
-### ETA limitation
+## 5. Live MCP demonstration (3 minutes)
 
-ETA is preparation time plus heuristic travel minutes from restaurant coordinates to saved customer coordinates. Road distance is approximated as straight-line distance × 1.25 at an assumed 20 km/h. This must be described as an estimate, not real-time traffic.
+Use MCP Inspector with:
+- URL `https://YOUR_DEPLOYMENT_HOST/mcp`.
+- Authorization header `Bearer <token>`.
+- For the hackathon's evaluator contract, obtain a fresh isolated test token using `POST /api/eval/token`.
 
-## B6 MCP tools
+Demonstrate restaurant search with city/cuisine/veg/price/rating/ETA filters, menu metadata, add, view cart, preview and a blocked allergen/budget request. Show that placement is impossible without a valid unexpired confirmation. Do not expose a real bearer token on the recording.
 
-The authenticated `/api/mcp` endpoint registers eight tools:
+## 6. Evaluation and one failure (3 minutes)
 
-- `health`
-- `search_restaurants`
-- `get_menu`
-- `add_to_cart`
-- `preview_order`
-- `place_order`
-- `track_order`
-- `cancel_order`
+Run `npm run eval` with `TWIGGY_BASE_URL`, `OPENAI_API_KEY` and the official `intents.json`. The evaluator provisions fresh users and runs up to all 40 intents through live MCP tools. It reports task success, constraint violations, agent tool calls, latency, token usage and estimated cost in `reports/eval-results.json`.
 
-The last seven are implemented in the feature branch. The seven new database migrations are applied and the schema/RPC grants are verified; all eight tools still need live MCP Inspector acceptance testing.
+Before the walkthrough, select one actual failed intent from the generated report, show its tool trace and explain the code/test change that fixed it. Never invent a failure or fabricate a score: use the unedited generated report.
 
-## B7 first-party Genie
+## 7. Trade-offs and remaining limitations (3 minutes)
 
-### What exists on the implementation branch
-
-- Authenticated chat API at `/api/genie`.
-- OpenAI tool calling with an allowlist of search, menu, add-to-cart and preview operations.
-- Visible tool activity in the chat.
-- Separate high-value acknowledgement route.
-- Separate order confirmation route and UI action.
-- No model-callable `place_order` function.
-- Restaurant descriptions are excluded from the model's accessible data.
-
-### Configuration
-
-Set `OPENAI_API_KEY` as a server-only variable. `OPENAI_MODEL` is optional and defaults to `gpt-4o-mini`.
-
-### Rate limiting
-
-MCP and first-party Genie requests are rate-limited per authenticated user using an atomic PostgreSQL fixed-window counter (60 requests per 60 seconds, with tighter limits on order-confirmation actions). Over-limit requests return HTTP 429 with Retry-After; if the database cannot verify the counter, the route fails closed with HTTP 503. This avoids a process-local limiter that would reset or diverge across serverless instances.
-
-## B8 automated safety validation
-
-There are 35 deterministic rule tests and 6 catalog/dataset integrity tests. The rule tests in `tests/orders/rules.test.mjs` covering diet restrictions, allergen unions, unknown metadata, budgets, quantities, closed restaurants, ETA constraints, high-value orders and independent safety checks.
-
-The dataset contains 40 natural-language intents. End-to-end LLM execution of all 40, hidden hackathon scenarios and the 20-parallel-placement race test remain outstanding and must not be claimed as passed until run.
+- ETA is a transparent distance/speed heuristic, not live traffic.
+- Order lifecycle is a deterministic polling-driven simulator, not a courier integration.
+- External MCP bearer auth cannot cryptographically prove a human approved a purchase; Genie provides a separate first-party confirmation button.
+- The live hidden-test and 20-parallel-placement results must be shown only after actually running them.
 
 ## Likely judge questions
 
-**How are prompt injections prevented?**  
-Restaurant descriptions remain in the source database for traceability but are omitted from all model-facing and MCP-facing queries. The agent uses an allowlisted tool dispatcher. The model cannot modify code-enforced order policy.
+**Why not let the model place an order when it says the user confirmed?**  
+Because text from a model is not purchase authority. The server creates a short-lived, one-use confirmation bound to the exact reviewed cart and the database transaction verifies it.
 
-**Can an AI assistant bypass a saved allergy?**  
-No. The saved allergen set is always unioned with request/cart allergens. Unknown metadata fails closed. The same check runs at add, preview and place, followed by a separate raw-cart checker.
+**Can a tool request remove a saved allergen?**  
+No. Saved and requested allergens are unioned and checked against dish metadata at add, preview and placement.
 
-**What prevents stale or replayed confirmations?**  
-A confirmation expires after ten minutes, is bound to user/cart/version/total/rules/profile/location/ETA, and is locked and marked used in the same transaction that creates the order.
+**What prevents prompt injection in restaurant text?**  
+Untrusted descriptions are excluded from the model/MCP surface. Typed schemas and deterministic policy checks remain the final authority.
 
-**Can two parallel place calls create two orders?**  
-The database transaction locks the one-use confirmation. The second caller sees a consumed confirmation and fails. Run the 20-call race test against the migrated database before claiming measured proof.
+**What happens if the cart changes after preview?**  
+The cart version changes. The order transaction compares the version and snapshot, rejecting the stale confirmation.
 
-**How is a human approval proven for external MCP clients?**  
-It cannot be proven by bearer authentication alone. The limitation is documented. First-party Genie requires the user to press a separate final confirmation action.
+**Can two simultaneous requests consume the same confirmation?**  
+The transaction locks the confirmation and marks it used atomically with order creation. Verify with the 20-request isolated race test before claiming a measured pass.
 
-**Is the ETA live traffic?**  
-No. Current ETA uses an explicit distance/speed heuristic. Do not claim traffic-aware routing.
+**Is ETA live?**  
+No. State the heuristic honestly.
 
-## Remaining operational steps
+## Submission evidence to have open
 
-Configure the missing Genie model key, save a delivery location, verify all eight tools in MCP Inspector and run the end-to-end intent/security/concurrency suite. The database migrations are already applied. See [STATUS.md](./STATUS.md).
+- Public GitHub repository and latest merged commit.
+- Green CI run for the submitted commit.
+- Public live link and successful health endpoint.
+- MCP Inspector showing all eight tools.
+- Unedited `reports/eval-results.json` for at least 25 intents, preferably 40.
+- A real recorded example of the confirmation/guardrail behavior.

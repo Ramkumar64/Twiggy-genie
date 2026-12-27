@@ -4,11 +4,13 @@ import { FormEvent, useRef, useState } from "react";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 type Activity = { name: string; status: string };
+type CartView = { cartId: string; itemCount: number; total: number; items: Array<{ dishId: string; name: string; quantity: number; unitPrice: number; lineTotal: number; allergens: string[]; etaMinutes: number | null }>; validation?: { allowed: boolean; reasons: string[] } };
 
 export default function GenieChat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [activities, setActivities] = useState<Activity[]>([]);
+  const [cartView, setCartView] = useState<CartView | null>(null);
   const [busy, setBusy] = useState(false);
   const [streamingText, setStreamingText] = useState("");
   const [pendingConfirmation, setPendingConfirmation] = useState<{
@@ -75,6 +77,9 @@ export default function GenieChat() {
               return copy;
             });
             const result = payload.result;
+            if (payload.name === "view_cart" && result && Array.isArray(result.items)) {
+              setCartView(result as CartView);
+            }
             if (result?.confirmationId) {
               setPendingConfirmation({
                 confirmationId: result.confirmationId,
@@ -166,6 +171,7 @@ export default function GenieChat() {
           content: `Order placed successfully. Order ID: ${order.orderId}. Total: ₹${order.total}. Estimated delivery: ${order.etaMinutes} minutes.`,
         }]);
         setPendingConfirmation(null);
+        setCartView((current) => current ? { ...current, itemCount: 0, total: 0, items: [] } : current);
       }
     } catch {
       setNotice("Could not place the order. Please preview again.");
@@ -242,6 +248,26 @@ export default function GenieChat() {
         {notice && <p className="notice">{notice}</p>}
         <div ref={bottomRef} />
       </div>
+
+      <aside className="genie-cart-panel" aria-live="polite">
+        <div className="genie-cart-heading"><strong>Your live cart</strong><span>{cartView?.itemCount ?? 0} items</span></div>
+        {!cartView || cartView.items.length === 0 ? (
+          <p className="genie-cart-empty">Your cart is empty. Ask Genie to find something to eat.</p>
+        ) : (
+          <>
+            <ul className="genie-cart-list">
+              {cartView.items.map((item) => (
+                <li key={item.dishId}>
+                  <div><strong>{item.quantity} × {item.name}</strong><small>₹{item.unitPrice} each</small></div>
+                  <b>₹{item.lineTotal}</b>
+                </li>
+              ))}
+            </ul>
+            <div className="genie-cart-total"><span>Cart total</span><strong>₹{cartView.total}</strong></div>
+            {cartView.validation && !cartView.validation.allowed && <p className="genie-cart-warning">{cartView.validation.reasons.join(" ")}</p>}
+          </>
+        )}
+      </aside>
 
       <form className="genie-composer" onSubmit={sendMessage}>
         <textarea
